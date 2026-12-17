@@ -59,9 +59,16 @@ def test_read_fixtures(tmp_path) -> None:
 
 def test_read_context_requires_sources(tmp_path) -> None:
     good = [{"event_id": "E1", "critical_gaps": ["portero"], "facts": [
-        {"fact_id": "f1", "source": {"name": "Club", "url": "https://example.org"}, "retrieved_at": "2026-12-18T09:00:00+01:00"}]}]
+        {"fact_id": "f1", "category": "lineup", "team": "home", "statement": "Once confirmado por el club",
+         "status": "confirmed", "source": {"name": "Club", "url": "https://example.org"},
+         "retrieved_at": "2026-12-18T09:00:00+01:00"}]}]
     ctx = read_context(_write(tmp_path, "c.json", json.dumps(good)))
     assert ctx["E1"].critical_gaps == ["portero"] and ctx["E1"].fact_ids == ["f1"]
+    assert ctx["E1"].facts[0]["category"] == "lineup" and ctx["E1"].facts[0]["status"] == "confirmed"
+    nostatement = [{"event_id": "E1", "facts": [{"fact_id": "f1", "source": {"name": "x", "url": "https://x.org"},
+                                                 "retrieved_at": "2026-12-18T09:00:00+01:00"}]}]
+    with pytest.raises(ValueError, match="enunciado"):
+        read_context(_write(tmp_path, "c3.json", json.dumps(nostatement)))
     bad = [{"event_id": "E1", "facts": [{"fact_id": "f1", "source": {"name": "x"}}]}]
     with pytest.raises(ValueError, match="sin fuente"):
         read_context(_write(tmp_path, "c2.json", json.dumps(bad)))

@@ -103,6 +103,8 @@ class AnalysisRequest(_Strict):
     allow_same_match: bool = False
     max_candidates: int = Field(default=5, ge=1, le=20)
     exploratory: bool = False
+    probability_source: Literal["model", "market"] = "model"
+    reference_bookmakers: list[str] = Field(default_factory=lambda: ["pinnacle"], min_length=1)
     budget: Budget | None = None
     data_origin: DataOrigin
 
@@ -229,6 +231,23 @@ class Provenance(_Strict):
     random_seed: int | None = None
 
 
+class ContextFact(_Strict):
+    fact_id: str
+    category: Literal["injury", "suspension", "lineup", "rest", "competition_context", "weather", "other"]
+    team: Literal["home", "away", "both"] | None = None
+    statement: str = Field(min_length=1)
+    status: Literal["confirmed", "probable", "not_available"]
+    source_name: str
+    source_url: str = Field(min_length=1)
+    retrieved_at: datetime
+
+
+class MatchContextReport(_Strict):
+    event_id: str
+    facts: list[ContextFact]
+    critical_gaps: list[str]
+
+
 class AnalysisReport(_Strict):
     report_id: str
     created_at: datetime
@@ -243,6 +262,7 @@ class AnalysisReport(_Strict):
     qa: QAResult
     provenance: Provenance
     disclaimer: str | None = None
+    match_context: list[MatchContextReport] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check(self) -> AnalysisReport:

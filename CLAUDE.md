@@ -44,7 +44,7 @@ Sistema local de análisis cuantitativo de partidos, cuotas y apuestas combinada
 python tools/check_project.py      # coherencia de agentes, Skills, esquemas y config
 python -m pytest -q                # tests
 python -m betintel demo            # demostración con datos sintéticos
-python -m betintel --help          # download, fit, analyze, validate, devig, demo
+python -m betintel --help          # download, fit, analyze, validate, backtest, backtest-sharp, odds-snapshot, devig, demo
 ```
 
 ## Convenciones de código
@@ -60,4 +60,4 @@ python -m betintel --help          # download, fit, analyze, validate, devig, de
 ## Fase actual
 
 Fases 1, 2, 4 (backtesting) y 6 (mejora del modelo) completadas. Uso: `docs/08-uso.md`. Veredicto: el modelo no supera al mercado (`docs/11-cierre-fase-6.md`).
-Siguiente: Fase 3 (datos actuales). Plan y criterios en `docs/06-plan-por-fases.md`.
+Fase 3 en curso: modo mercado (`probability_source=market`) con cuotas actuales (`betintel odds-snapshot`) y contexto con alineaciones. Plan en `docs/06-plan-por-fases.md`.

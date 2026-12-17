@@ -70,6 +70,16 @@ def to_markdown(r: dict[str, Any]) -> str:
             f"- Stake sugerido: {c['suggested_stake'] if c.get('suggested_stake') is not None else '— (sin bankroll)'}",
             "",
         ]
+    if r.get("match_context"):
+        names = {s["event_id"]: f"{s['match']['home']} – {s['match']['away']}" for s in r["selections"]}
+        out += ["## Contexto de los partidos (informativo: no cambia las probabilidades)", ""]
+        for mc in r["match_context"]:
+            out.append(f"**{names.get(mc['event_id'], mc['event_id'])}**")
+            for f in mc["facts"]:
+                out.append(f"- [{f['category']}, {f['status']}] {f['statement']} — {f['source_name']} "
+                           f"({f['source_url']}, {f['retrieved_at']})")
+            out += [f"- Sin verificar: {g}" for g in mc["critical_gaps"]]
+            out.append("")
     if r.get("comparison"):
         out += ["## Comparativa", r["comparison"], ""]
     v = r["validation"]

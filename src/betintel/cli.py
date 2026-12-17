@@ -70,7 +70,10 @@ def cmd_analyze(a: argparse.Namespace) -> int:
     from betintel.pipeline import analyze
 
     request = AnalysisRequest.model_validate_json(Path(a.request).read_text(encoding="utf-8"))
-    result = analyze(request, DixonColesModel.load(a.model), read_fixtures(a.fixtures), read_odds(a.odds),
+    if request.probability_source == "model" and not a.model:
+        raise SystemExit("--model es obligatorio con probability_source=model")
+    model = DixonColesModel.load(a.model) if a.model else None
+    result = analyze(request, model, read_fixtures(a.fixtures), read_odds(a.odds),
                      read_context(a.context), now=_now(a.now), n_samples=a.samples, seed=a.seed)
     data = result.to_json_dict()
     out = Path(a.out)
@@ -241,6 +244,28 @@ def cmd_backtest_sharp(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_odds_snapshot(a: argparse.Namespace) -> int:
+    from betintel.data import odds_api
+
+    key = odds_api.api_key_from_env(a.env)
+    leagues = a.league or ["laliga"]
+    fixtures, quotes, quota = [], [], {}
+    for lg in leagues:
+        sport = odds_api.SPORT_KEYS.get(lg, lg)
+        events, quota = odds_api.fetch(sport, key, regions=a.regions, markets="h2h,totals", bookmakers=a.bookmakers)
+        f, q = odds_api.parse(events, lg)
+        fixtures += f
+        quotes += q
+    out = Path(a.out_dir)
+    odds_api.write_csv(odds_api.merge_fixture_rows(fixtures), odds_api.FIXTURE_COLUMNS, out / "fixtures.csv")
+    odds_api.write_csv(quotes, odds_api.ODDS_COLUMNS, out / "odds.csv")
+    books = sorted({q["bookmaker"] for q in quotes})
+    print(f"{len(fixtures)} partidos y {len(quotes)} cuotas de {len(books)} casas ({', '.join(books)}) en {out}")
+    print(f"Créditos restantes de la API: {quota.get('x-requests-remaining', '?')} (usados {quota.get('x-requests-used', '?')})")
+    print("Añade a mano las cuotas de bet365 (bookmaker=bet365, con su hora) en odds.csv usando los mismos event_id.")
+    return 0
+
+
 def cmd_devig(a: argparse.Namespace) -> int:
     print(json.dumps({"overround": odds.overround(a.odds),
                       "fair_probs": odds.DEVIG_METHODS[a.method](a.odds), "method": a.method}, indent=2))
@@ -300,7 +325,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     an = sub.add_parser("analyze", help="Analizar combinadas")
     an.add_argument("--request", required=True)
-    an.add_argument("--model", required=True)
+    an.add_argument("--model", help="Modelo ajustado (no hace falta con probability_source=market)")
     an.add_argument("--fixtures", required=True)
     an.add_argument("--odds", required=True)
     an.add_argument("--context")
@@ -338,6 +363,14 @@ def build_parser() -> argparse.ArgumentParser:
     bs.add_argument("--min-bets", type=int, default=100, help="Apuestas mínimas en validación para elegir variante")
     bs.add_argument("--out", required=True)
     bs.set_defaults(func=cmd_backtest_sharp)
+
+    os_ = sub.add_parser("odds-snapshot", help="Cuotas actuales de The Odds API (clave gratuita en .env)")
+    os_.add_argument("--league", nargs="+", help="laliga, premier, bundesliga, serie_a, ligue_1 o una clave de la API")
+    os_.add_argument("--regions", default="eu", help="Regiones de casas (1 crédito por región y mercado)")
+    os_.add_argument("--bookmakers", help="Lista de casas separadas por coma (sustituye a --regions)")
+    os_.add_argument("--env", default=".env")
+    os_.add_argument("--out-dir", required=True, help="p. ej. data/live/2026-12-19")
+    os_.set_defaults(func=cmd_odds_snapshot)
 
     dv = sub.add_parser("devig", help="Quitar el margen a un mercado")
     dv.add_argument("--odds", type=float, nargs="+", required=True)

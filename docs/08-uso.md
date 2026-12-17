@@ -97,3 +97,26 @@ fuentes incluidas en las validadas. La mezcla se guarda en `blend_evaluation` so
   huecos de contexto). Los perfiles usan la cota inferior.
 - `expected_value` es bajo los supuestos del modelo; `expected_value_low` con cotas
   inferiores. Ninguno es una ganancia esperada real.
+
+## 7. Modo mercado (Fase 3): cuotas y alineaciones del momento
+
+1. Clave gratuita de The Odds API en `.env`: `THE_ODDS_API_KEY=...` (no se sube a git).
+2. Cuotas actuales de las casas europeas (incluye Pinnacle):
+
+   ```bash
+   python -m betintel odds-snapshot --league laliga --out-dir data/live/2026-12-19T1000
+   ```
+
+3. Añade a `data/live/…/odds.csv` las cuotas de bet365 a mano (`bookmaker=bet365`, hora con zona).
+4. Contexto (alineaciones, bajas) del researcher en `ctx.json`, con fuente y hora.
+5. Petición con `"probability_source": "market"` y `"reference_bookmakers": ["pinnacle"]`:
+
+   ```bash
+   python -m betintel analyze --request req.json --fixtures data/live/…/fixtures.csv \
+          --odds data/live/…/odds.csv --context ctx.json --out reports/2026-12-19.json
+   ```
+
+La probabilidad sale de la matriz de marcadores ajustada a las cuotas sin margen de Pinnacle
+(1X2 y Más/Menos 2,5), así que las combinadas del mismo partido siguen sin tratarse como
+independientes. Las alineaciones aparecen en el informe pero no cambian las probabilidades:
+lo que el mercado ya sepa de ellas está en la cuota.

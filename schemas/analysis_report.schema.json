@@ -5,60 +5,315 @@
   "description": "Resultado completo y auditable de un análisis. candidates puede estar vacío.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["report_id", "created_at", "data_origin", "request", "summary", "selections", "candidates", "empty_reason", "validation", "qa", "provenance"],
+  "required": [
+    "report_id",
+    "created_at",
+    "data_origin",
+    "request",
+    "summary",
+    "selections",
+    "candidates",
+    "empty_reason",
+    "validation",
+    "qa",
+    "provenance"
+  ],
   "properties": {
-    "report_id": {"type": "string"},
-    "created_at": {"type": "string", "format": "date-time"},
-    "data_origin": {"type": "string", "enum": ["real", "synthetic"]},
-    "request": {"$ref": "analysis_request.schema.json"},
+    "report_id": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data_origin": {
+      "type": "string",
+      "enum": [
+        "real",
+        "synthetic"
+      ]
+    },
+    "request": {
+      "$ref": "analysis_request.schema.json"
+    },
     "summary": {
-      "type": "object", "additionalProperties": false,
-      "required": ["date", "sport", "competitions", "matches_analyzed", "selections_evaluated", "target_odds", "risk_profile"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "date",
+        "sport",
+        "competitions",
+        "matches_analyzed",
+        "selections_evaluated",
+        "target_odds",
+        "risk_profile"
+      ],
       "properties": {
-        "date": {"type": "string"},
-        "sport": {"type": "string"},
-        "competitions": {"type": "array", "items": {"type": "string"}},
-        "matches_analyzed": {"type": "integer", "minimum": 0},
-        "selections_evaluated": {"type": "integer", "minimum": 0},
-        "target_odds": {"type": ["number", "null"]},
-        "risk_profile": {"type": "string"}
+        "date": {
+          "type": "string"
+        },
+        "sport": {
+          "type": "string"
+        },
+        "competitions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "matches_analyzed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "selections_evaluated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target_odds": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "risk_profile": {
+          "type": "string"
+        }
       }
     },
-    "selections": {"type": "array", "items": {"$ref": "selection.schema.json"}},
-    "candidates": {"type": "array", "items": {"$ref": "combination.schema.json"}},
-    "comparison": {"type": "string"},
-    "empty_reason": {"type": ["string", "null"], "description": "Obligatorio si candidates está vacío"},
+    "selections": {
+      "type": "array",
+      "items": {
+        "$ref": "selection.schema.json"
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "$ref": "combination.schema.json"
+      }
+    },
+    "comparison": {
+      "type": "string"
+    },
+    "empty_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Obligatorio si candidates está vacío"
+    },
     "validation": {
-      "type": "object", "additionalProperties": false,
-      "required": ["sources", "data_gaps", "assumptions", "limitations"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sources",
+        "data_gaps",
+        "assumptions",
+        "limitations"
+      ],
       "properties": {
-        "sources": {"type": "array", "items": {
-          "type": "object", "additionalProperties": false, "required": ["name", "retrieved_at"],
-          "properties": {"name": {"type": "string"}, "url": {"type": "string"}, "retrieved_at": {"type": "string", "format": "date-time"}}
-        }},
-        "data_gaps": {"type": "array", "items": {"type": "string"}},
-        "assumptions": {"type": "array", "items": {"type": "string"}},
-        "limitations": {"type": "array", "items": {"type": "string"}}
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "retrieved_at"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "retrieved_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "data_gaps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "qa": {
-      "type": "object", "additionalProperties": false, "required": ["status", "checks"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "checks"
+      ],
       "properties": {
-        "status": {"type": "string", "enum": ["approved", "approved_with_warnings", "rejected"]},
-        "checks": {"type": "array", "items": {
-          "type": "object", "additionalProperties": false, "required": ["name", "passed"],
-          "properties": {"name": {"type": "string"}, "passed": {"type": "boolean"}, "detail": {"type": "string"}}
-        }}
+        "status": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "approved_with_warnings",
+            "rejected"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "passed"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     },
     "provenance": {
-      "type": "object", "additionalProperties": false, "required": ["code_version", "model_versions"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code_version",
+        "model_versions"
+      ],
       "properties": {
-        "code_version": {"type": "string"},
-        "model_versions": {"type": "object", "additionalProperties": {"type": "string"}},
-        "random_seed": {"type": ["integer", "null"]}
+        "code_version": {
+          "type": "string"
+        },
+        "model_versions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "random_seed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
       }
     },
-    "disclaimer": {"type": "string"}
+    "disclaimer": {
+      "type": "string"
+    },
+    "match_context": {
+      "type": "array",
+      "description": "Contexto verificado por partido (alineaciones, bajas...). Informativo: no modifica probabilidades.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "facts",
+          "critical_gaps"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fact_id",
+                "category",
+                "statement",
+                "status",
+                "source_name",
+                "source_url",
+                "retrieved_at"
+              ],
+              "properties": {
+                "fact_id": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "injury",
+                    "suspension",
+                    "lineup",
+                    "rest",
+                    "competition_context",
+                    "weather",
+                    "other"
+                  ]
+                },
+                "team": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "home",
+                    "away",
+                    "both",
+                    null
+                  ]
+                },
+                "statement": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "confirmed",
+                    "probable",
+                    "not_available"
+                  ]
+                },
+                "source_name": {
+                  "type": "string"
+                },
+                "source_url": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retrieved_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "critical_gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
   }
 }

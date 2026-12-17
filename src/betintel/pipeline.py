@@ -19,10 +19,12 @@ import numpy as np
 from betintel import __version__, engine, odds, qa, risk
 from betintel.data.inputs import Fixture, MatchContext, OddsQuote
 from betintel.domain import (
-    AnalysisReport, AnalysisRequest, Combination, MatchTeams, Provenance, QAResult, Selection,
+    AnalysisReport, AnalysisRequest, Combination, ContextFact, MatchContextReport, MatchTeams, Provenance, QAResult,
+    Selection,
     Sensitivity, Source, Summary, Validation,
 )
 from betintel.models.dixon_coles import DixonColesModel
+from betintel.models.market_implied import fit_market_matrix
 from betintel.models.markets import MARKET_PICKS, Leg, effective_prob, joint_effective_prob
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -140,9 +142,52 @@ def _fair_probs(quotes: list[OddsQuote]) -> dict[tuple[Any, ...], float]:
     return out
 
 
+MARKET_DEVIG = ("multiplicative", "shin", "power")
+
+
+def market_matrices(event_id: str, quotes: list[OddsQuote], books: list[str]
+                    ) -> tuple[np.ndarray, list[np.ndarray], dict[str, Any]] | None:
+    """Matriz central y variantes (casa × método de des-margenado) desde las casas de referencia.
+
+    Usa el 1X2 completo y, si existe, el Más/Menos 2,5 de la misma casa. Central = media de las
+    probabilidades multiplicativas de todas las casas de referencia disponibles.
+    """
+    by_book: dict[str, dict[tuple[str, float | None, str], float]] = defaultdict(dict)
+    times: list[datetime] = []
+    for q in quotes:
+        if q.event_id == event_id and q.bookmaker in books and q.bet_builder_group is None:
+            by_book[q.bookmaker][(q.market, q.line, q.pick)] = q.odds
+            times.append(q.retrieved_at)
+    fits: list[tuple[str, str, Any]] = []
+    central_1x2, central_ou = [], []
+    for book, d in by_book.items():
+        x = [d.get(("match_result", None, p)) for p in ("home", "draw", "away")]
+        if None in x:
+            continue
+        ou = [d.get(("total_goals", 2.5, p)) for p in ("over", "under")]
+        for method in MARKET_DEVIG:
+            p1 = odds.DEVIG_METHODS[method]([float(v) for v in x])  # type: ignore[arg-type]
+            po = None if None in ou else odds.DEVIG_METHODS[method]([float(v) for v in ou])[0]  # type: ignore[arg-type]
+            fits.append((book, method, fit_market_matrix(tuple(p1), po)))  # type: ignore[arg-type]
+            if method == "multiplicative":
+                central_1x2.append(p1)
+                if po is not None:
+                    central_ou.append(po)
+    if not fits:
+        return None
+    c1 = np.mean(np.asarray(central_1x2, dtype=float), axis=0)
+    c1 = c1 / c1.sum()
+    central = fit_market_matrix((float(c1[0]), float(c1[1]), float(c1[2])),
+                                float(np.mean(central_ou)) if central_ou else None)
+    info = {"books": sorted({b for b, _, _ in fits}), "with_over_under": bool(central_ou),
+            "lambda": central.lam, "mu": central.mu, "rho": central.rho, "fit_error": central.max_abs_error,
+            "oldest": min(times), "newest": max(times)}
+    return central.matrix, [f.matrix for _, _, f in fits], info
+
+
 def analyze(
     request: AnalysisRequest,
-    model: DixonColesModel,
+    model: DixonColesModel | None,
     fixtures: list[Fixture],
     quotes: list[OddsQuote],
     context: dict[str, MatchContext] | None = None,
@@ -158,13 +203,28 @@ def analyze(
     profile = risk.get_profile(request.risk_profile, request.custom_risk)
     markets_cfg = enabled_markets()
     gaps: list[str] = []
-    limitations = [
-        "Probabilidades de un modelo Dixon-Coles ajustado con resultados históricos: no incorpora "
-        "alineaciones, lesiones ni motivación salvo como mayor incertidumbre.",
-        "Intervalos por aproximación normal de los parámetros (pseudo-verosimilitud ponderada): orientativos "
-        "hasta calibrarlos en la Fase 4.",
-        "Umbrales de los perfiles de riesgo sin calibrar con backtesting.",
-    ]
+    market_mode = request.probability_source == "market"
+    if not market_mode and model is None:
+        raise ValueError("probability_source=model exige un modelo ajustado")
+    ref_books = list(request.reference_bookmakers)
+    if market_mode:
+        limitations = [
+            f"Probabilidades implícitas en las cuotas sin margen de {', '.join(ref_books)} en el momento de la "
+            "consulta (matriz de marcadores ajustada a 1X2 y Más/Menos 2,5). Recogen la información que el "
+            "mercado ya tenga (alineaciones, bajas), pero no la añaden: el sistema no aporta una ventaja propia.",
+            "En el backtesting (docs/12) la cuota previa de Pinnacle sin margen fue tan precisa como el cierre de "
+            "bet365, pero buscar diferencias frente a bet365 no dio rentabilidad: un EV positivo aquí es raro y "
+            "puede deberse a cuotas desfasadas.",
+            "El intervalo solo refleja la diferencia entre casas de referencia y métodos de des-margenado.",
+            "Umbrales de los perfiles de riesgo sin calibrar con backtesting.",
+        ]
+    else:
+        limitations = [
+            "Probabilidades de un modelo Dixon-Coles ajustado con resultados históricos: no incorpora "
+            "alineaciones, lesiones ni motivación salvo como mayor incertidumbre.",
+            "Intervalos por aproximación normal de los parámetros (pseudo-verosimilitud ponderada): orientativos.",
+            "Umbrales de los perfiles de riesgo sin calibrar con backtesting.",
+        ]
     assumptions = [
         "Independencia entre partidos distintos.",
         "Cota inferior de la combinada = producto de las cotas inferiores de cada unidad (conservadora).",
@@ -190,7 +250,19 @@ def analyze(
         in_window.append(f)
 
     matrices: dict[str, tuple[np.ndarray, list[np.ndarray]]] = {}
+    market_info: dict[str, dict[str, Any]] = {}
     for k, f in enumerate(in_window):
+        if market_mode:
+            mm = market_matrices(f.event_id, quotes, ref_books)
+            if mm is None:
+                gaps.append(f"{f.event_id}: sin 1X2 completo de {', '.join(ref_books)}; partido excluido")
+                continue
+            matrices[f.event_id] = (mm[0], mm[1])
+            market_info[f.event_id] = mm[2]
+            if mm[2]["fit_error"] > 0.01:
+                gaps.append(f"{f.event_id}: la matriz no reproduce bien el mercado (error {mm[2]['fit_error']:.3f})")
+            continue
+        assert model is not None
         try:
             matrices[f.event_id] = (
                 model.predict_matrix(f.home, f.away),
@@ -213,6 +285,8 @@ def analyze(
         if q.market not in markets_cfg:
             gaps.append(f"{q.event_id}: mercado {q.market} sin modelo validado; ignorado")
             continue
+        if market_mode and q.bookmaker in ref_books:
+            continue  # la casa de referencia da la probabilidad, no la cuota de apuesta
         usable.append(q)
     fair = _fair_probs(usable)
     singles = _pick_quotes(usable)
@@ -251,9 +325,10 @@ def analyze(
             implied_prob=_r(odds.implied_prob(q.odds)), fair_implied_prob=None if fp is None else _r(fp),
             devig_method=None if fp is None else "multiplicative",
             model_prob=_r(p), model_prob_low=_r(lo), model_prob_high=_r(hi),
-            model_name=f"dixon_coles@{model.meta.get('as_of', '?')}",
+            model_name=(f"mercado({'+'.join(market_info[q.event_id]['books'])})" if market_mode
+                        else f"dixon_coles@{model.meta.get('as_of', '?') if model else '?'}"),
             edge=_r(_r(p) * q.odds - 1), edge_low=_r(_r(lo) * q.odds - 1),
-            justification=(f"Modelo: {p:.1%} [{lo:.1%}–{hi:.1%}] frente a implícita {1 / q.odds:.1%}"
+            justification=(f"{'Mercado' if market_mode else 'Modelo'}: {p:.1%} [{lo:.1%}–{hi:.1%}] frente a implícita {1 / q.odds:.1%}"
                            + (f" ({fp:.1%} sin margen)" if fp is not None else "") + f"; EV {p * q.odds - 1:+.1%}."),
             risks=risks_, context_refs=ctx.fact_ids if ctx else [], data_origin=request.data_origin,
         )
@@ -291,8 +366,9 @@ def analyze(
                                f"{engine.MAX_EVALUATED} combinaciones.")
     passing = [e for e in ranked if e.passes][: request.max_candidates]
 
-    validation = validation_for_model(model.meta, model_validation_status())
-    gated = request.data_origin == "real" and validation.get("status") != "beats_market"
+    validation = ({"status": "market"} if market_mode
+                  else validation_for_model(model.meta if model else {}, model_validation_status()))
+    gated = not market_mode and request.data_origin == "real" and validation.get("status") != "beats_market"
     if gated:
         limitations.insert(0, f"Modelo no validado frente al mercado (estado: {validation.get('status')}). "
                               f"{validation.get('verdict', '')}")
@@ -312,8 +388,14 @@ def analyze(
                                      "el EV mostrado no es fiable.")
     comparison = _comparison(passing, ranked, request) if passing else None
 
-    sources = [Source(name=f"Modelo Dixon-Coles ({', '.join(model.meta.get('sources', [])) or 'sin fuentes registradas'})",
-                      retrieved_at=datetime.fromisoformat(model.meta.get("fitted_at", now.isoformat())))]
+    if market_mode:
+        sources = [Source(name=f"Probabilidad de mercado {ev}: {', '.join(i['books'])} "
+                               f"(λ {i['lambda']:.2f}, μ {i['mu']:.2f}; cuotas desde {i['oldest'].isoformat()})",
+                          retrieved_at=i["newest"]) for ev, i in sorted(market_info.items())]
+    else:
+        assert model is not None
+        sources = [Source(name=f"Modelo Dixon-Coles ({', '.join(model.meta.get('sources', [])) or 'sin fuentes registradas'})",
+                          retrieved_at=datetime.fromisoformat(model.meta.get("fitted_at", now.isoformat())))]
     books: dict[str, list[datetime]] = defaultdict(list)
     for q in usable:
         books[q.bookmaker].append(q.retrieved_at)
@@ -337,8 +419,13 @@ def analyze(
         validation=Validation(sources=sources, data_gaps=gaps, assumptions=assumptions, limitations=limitations),
         qa=QAResult(status="approved", checks=[]),
         provenance=Provenance(code_version=_code_version(),
-                              model_versions={"dixon_coles": str(model.meta.get("fitted_at", "?"))}, random_seed=seed),
+                              model_versions=({"market_implied": "+".join(ref_books)} if market_mode
+                                              else {"dixon_coles": str(model.meta.get("fitted_at", "?")) if model else "?"}),
+                              random_seed=seed),
         disclaimer=DISCLAIMER_SYNTHETIC if request.data_origin == "synthetic" else DISCLAIMER_REAL,
+        match_context=[MatchContextReport(event_id=ev, facts=[ContextFact.model_validate(f) for f in ctx.facts],
+                                          critical_gaps=ctx.critical_gaps)
+                       for ev, ctx in sorted(context.items()) if ev in fx],
     )
     cfg = risk.load_config()["profiles"]
     audit = qa.audit(report.to_json_dict(), cfg, now)

@@ -181,6 +181,27 @@
       "type": "boolean",
       "default": false,
       "description": "true = mostrar candidatas aunque el modelo no esté validado frente al mercado (marcadas como EXPLORATORIO)."
+    },
+    "probability_source": {
+      "type": "string",
+      "enum": [
+        "model",
+        "market"
+      ],
+      "default": "model",
+      "description": "model = Dixon-Coles (sujeto a la puerta de validación); market = matriz implícita en las cuotas sin margen de las casas de referencia."
+    },
+    "reference_bookmakers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "default": [
+        "pinnacle"
+      ],
+      "description": "Casas cuya cuota sin margen da la probabilidad en el modo market; no se usan como cuota de apuesta."
     }
   }
 }

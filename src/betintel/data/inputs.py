@@ -55,6 +55,7 @@ class MatchContext:
     critical_gaps: list[str] = field(default_factory=list)
     fact_ids: list[str] = field(default_factory=list)
     sources: list[dict[str, Any]] = field(default_factory=list)
+    facts: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _dt(value: str, where: str) -> datetime:
@@ -145,11 +146,17 @@ def read_context(path: str | Path | None) -> dict[str, MatchContext]:
         for f in facts:
             if not f.get("source", {}).get("url") or not f.get("retrieved_at"):
                 raise ValueError(f"Hecho sin fuente u hora: {f.get('fact_id')}")
+            if not str(f.get("statement", "")).strip():
+                raise ValueError(f"Hecho sin enunciado: {f.get('fact_id')}")
         out[item["event_id"]] = MatchContext(
             event_id=item["event_id"],
             critical_gaps=list(item.get("critical_gaps", [])),
             fact_ids=[f["fact_id"] for f in facts],
             sources=[{"name": f["source"]["name"], "url": f["source"]["url"], "retrieved_at": f["retrieved_at"]}
                      for f in facts],
+            facts=[{"fact_id": f["fact_id"], "category": f.get("category", "other"), "team": f.get("team"),
+                    "statement": f["statement"], "status": f.get("status", "probable"),
+                    "source_name": f["source"].get("name", ""), "source_url": f["source"]["url"],
+                    "retrieved_at": f["retrieved_at"]} for f in facts],
         )
     return out
