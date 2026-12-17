@@ -19,6 +19,7 @@ ODDS_COLUMNS = [
     "B365H", "B365D", "B365A", "B365CH", "B365CD", "B365CA",
     "B365>2.5", "B365<2.5", "B365C>2.5", "B365C<2.5",
     "PSH", "PSD", "PSA", "PSCH", "PSCD", "PSCA",
+    "P>2.5", "P<2.5", "PC>2.5", "PC<2.5",
     "AHh", "B365AHH", "B365AHA", "B365CAHH", "B365CAHA",
 ]
 STATS_COLUMNS = ["HS", "AS", "HST", "AST", "HC", "AC", "HY", "AY", "HR", "AR"]

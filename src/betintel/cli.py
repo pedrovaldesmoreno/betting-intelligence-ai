@@ -192,6 +192,55 @@ def cmd_backtest(a: argparse.Namespace) -> int:
     return 0
 
 
+def _sharp_md(r: dict[str, Any]) -> str:
+    L = ["# Estrategia: Pinnacle previo (sin margen) frente a la cuota previa de bet365", "",
+         "> Resultados históricos SIMULADOS. No implican rentabilidad futura.", "",
+         f"Validación {r['validation_period']['first']} → {r['validation_period']['last']} (elige umbral y "
+         f"des-margenado) · Test {r['test_period']['first']} → {r['test_period']['last']} (evaluado una vez). "
+         f"Variantes probadas en validación: {r['n_variants_validated']}.", ""]
+    q = r.get("quality_test")
+    if q:
+        L += [f"Calidad 1X2 en test ({q['n']} partidos, log loss): Pinnacle previo {q['pinnacle_pre_log_loss']:.4f} · "
+              f"bet365 previo {q['bet365_pre_log_loss']:.4f} · bet365 cierre {q['bet365_close_log_loss']:.4f}. "
+              f"Pinnacle previo − bet365 cierre: {q['pinnacle_pre_minus_bet365_close']:+.4f} "
+              f"[{q['ci95'][0]:+.4f}, {q['ci95'][1]:+.4f}].", ""]
+    for market, e in r["markets"].items():
+        L += [f"## {market}", "", f"**Estado:** `{e['status']}`" + (f" ({e['reason']})" if e.get("reason") else ""), ""]
+        if e.get("validation", {}).get("chosen"):
+            ch = e["validation"]["chosen"]
+            L.append(f"Elegido en validación: umbral {ch['threshold']:.0%}, des-margenado {ch['devig']}.")
+            L.append("")
+        L += ["| Periodo | Umbral | Método | Apuestas | ROI | IC 95 % | CLV bet365 | CLV Pinnacle |", "|---|---|---|---|---|---|---|---|"]
+        rows = [("validación", s) for s in e["validation"]["grid"]] + [("TEST (elegida)", e["test"])] if e.get("test") else \
+            [("validación", s) for s in e["validation"]["grid"]]
+        rows += [("test (todas)", s) for s in e.get("test_all_variants", [])]
+        for per, s in rows:
+            ci = "—" if not s.get("roi_ci95") else f"[{s['roi_ci95'][0]:+.1%}, {s['roi_ci95'][1]:+.1%}]"
+            L.append(f"| {per} | {s['threshold']:.0%} | {s['devig']} | {s['n_bets']} | {_pct(s['roi'])} | {ci} "
+                     f"| {_pct(s.get('clv_bet365'))} | {_pct(s.get('clv_pinnacle'))} |")
+        L.append("")
+    L += [f"**Estado global:** `{r['status']}`", ""]
+    return "\n".join(L)
+
+
+def cmd_backtest_sharp(a: argparse.Namespace) -> int:
+    import pandas as pd
+
+    from betintel import sharp
+    from betintel.data import football_data
+
+    df = football_data.load_many(a.csv)
+    res = sharp.run(df, pd.Timestamp(a.validation_until), thresholds=tuple(a.thresholds), min_bets=a.min_bets)
+    res["sources"] = {Path(p).name: football_data.sha256(p) for p in a.csv}
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out.with_suffix(".md").write_text(_sharp_md(res), encoding="utf-8")
+    print(f"Estado: {res['status']} · " + ", ".join(f"{k}: {v['status']}" for k, v in res["markets"].items()))
+    print(f"Informe: {out} y {out.with_suffix('.md')}")
+    return 0
+
+
 def cmd_devig(a: argparse.Namespace) -> int:
     print(json.dumps({"overround": odds.overround(a.odds),
                       "fair_probs": odds.DEVIG_METHODS[a.method](a.odds), "method": a.method}, indent=2))
@@ -281,6 +330,14 @@ def build_parser() -> argparse.ArgumentParser:
     bt.add_argument("--thresholds", type=float, nargs="+", default=[0.0, 0.03, 0.05, 0.10])
     bt.add_argument("--out", required=True)
     bt.set_defaults(func=cmd_backtest)
+
+    bs = sub.add_parser("backtest-sharp", help="Validar Pinnacle previo frente a la cuota previa de bet365")
+    bs.add_argument("--csv", nargs="+", required=True)
+    bs.add_argument("--validation-until", required=True, help="Fin (exclusivo) de la validación, AAAA-MM-DD")
+    bs.add_argument("--thresholds", type=float, nargs="+", default=[0.0, 0.02, 0.04, 0.06])
+    bs.add_argument("--min-bets", type=int, default=100, help="Apuestas mínimas en validación para elegir variante")
+    bs.add_argument("--out", required=True)
+    bs.set_defaults(func=cmd_backtest_sharp)
 
     dv = sub.add_parser("devig", help="Quitar el margen a un mercado")
     dv.add_argument("--odds", type=float, nargs="+", required=True)
