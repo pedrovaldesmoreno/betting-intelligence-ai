@@ -155,3 +155,43 @@ def test_qa_rejects_tampered_report(synthetic_world) -> None:
             s["event_id"] = next(x["event_id"] for x in bad3["selections"]
                                  if x["selection_id"] == bad3["candidates"][0]["selection_ids"][0])
     assert qa.audit(bad3, risk.load_config()["profiles"])["status"] == "rejected"
+
+
+def _as_real(world, tmp_path):
+    fx = tmp_path / "fx_real.csv"
+    od = tmp_path / "odds_real.csv"
+    fx.write_text(open(world["fixtures"], encoding="utf-8").read().replace(",synthetic", ",real"), encoding="utf-8")
+    od.write_text(open(world["odds"], encoding="utf-8").read().replace("synthetic-book", "bet365")
+                  .replace(",synthetic", ",real"), encoding="utf-8")
+    return fx, od
+
+
+def _run_real(world, fx, od, **over):
+    req = _req(data_origin="real", **over)
+    return analyze(req, world["model"], read_fixtures(fx), read_odds(od), None, now=world["now"], n_samples=120)
+
+
+def test_real_analysis_is_gated_when_model_not_validated(synthetic_world, tmp_path, monkeypatch) -> None:
+    import betintel.pipeline as pl
+
+    monkeypatch.setattr(pl, "model_validation_status", lambda: {"status": "worse_than_market", "verdict": "x"})
+    fx, od = _as_real(synthetic_world, tmp_path)
+    rep = _run_real(synthetic_world, fx, od).to_json_dict()
+    assert rep["candidates"] == []
+    assert "no supera al mercado" in rep["empty_reason"]
+    assert rep["validation"]["limitations"][0].startswith("Modelo no validado")
+    exp = _run_real(synthetic_world, fx, od, exploratory=True).to_json_dict()
+    assert exp["candidates"]
+    assert all(c["risk_factors"][0].startswith("EXPLORATORIO") for c in exp["candidates"])
+    assert exp["qa"]["status"] != "rejected"
+
+
+def test_real_analysis_not_gated_when_model_beats_market(synthetic_world, tmp_path, monkeypatch) -> None:
+    import betintel.pipeline as pl
+
+    monkeypatch.setattr(pl, "model_validation_status", lambda: {"status": "beats_market", "verdict": "ok"})
+    fx, od = _as_real(synthetic_world, tmp_path)
+    rep = _run_real(synthetic_world, fx, od).to_json_dict()
+    assert rep["candidates"]
+    assert all("bet365 (introducida manualmente)" == next(s for s in rep["selections"]
+               if s["selection_id"] == c["selection_ids"][0])["odds_source"] for c in rep["candidates"])

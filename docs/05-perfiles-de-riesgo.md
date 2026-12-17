@@ -28,3 +28,16 @@ Notas de diseño:
 - Límites de pérdida diaria/mensual (`budget` en la petición) bloquean nuevas
   sugerencias de stake cuando se alcanzan.
 - Perfil **personalizado**: mismas claves, dentro de `custom_bounds`.
+
+## Puerta de validación del modelo (Fase 4)
+
+Por encima de los perfiles hay una condición previa: en un análisis **real** solo se
+presentan candidatas si el último backtest (`config/model_validation.json`) concluye que
+el modelo **supera al mercado** (`beats_market`). Si no, el resultado es vacío con el
+motivo; con `"exploratory": true` en la petición se muestran, marcadas como
+EXPLORATORIO. Motivo: si el modelo es peor que la cuota de cierre, la diferencia entre su
+probabilidad y la de la casa es sobre todo error del modelo, y ningún umbral de EV la
+convierte en valor (en el backtest de LaLiga, subir el umbral empeoró el ROI).
+
+Los umbrales numéricos no se recalibran mientras el modelo no supere al mercado: no hay
+señal que calibrar.

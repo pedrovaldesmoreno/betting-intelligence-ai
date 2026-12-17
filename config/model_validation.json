@@ -1,0 +1,10 @@
+{
+  "model": "dixon_coles",
+  "status": "worse_than_market",
+  "verdict": "Backtest LaLiga 2023/24–2025/26 (945 partidos, xi 0.0019): log loss 1X2 del modelo 0.9766 frente a 0.9487 del cierre de Pinnacle. Ninguna de las variantes de apuesta tiene IC 95 % del ROI por encima de 0. Pendiente de repetir con el backtest corregido.",
+  "period": {"first": "2023-08-11", "last": "2026-05-24"},
+  "xi": 0.0019,
+  "main_reference": "pinnacle_close",
+  "sources": ["SP1_2122.csv", "SP1_2223.csv", "SP1_2324.csv", "SP1_2425.csv", "SP1_2526.csv"],
+  "created_at": "2026-12-17T11:45:00+00:00"
+}

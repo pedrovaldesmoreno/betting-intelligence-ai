@@ -27,6 +27,7 @@ from betintel.models.markets import MARKET_PICKS, Leg, effective_prob, joint_eff
 
 ROOT = Path(__file__).resolve().parents[2]
 MARKETS_PATH = ROOT / "config" / "markets.json"
+VALIDATION_PATH = ROOT / "config" / "model_validation.json"
 GAP_WIDENING = 0.03       # puntos de probabilidad por hueco crítico del researcher
 MAX_GAP_WIDENING = 0.10
 PREFERRED_BOOKMAKER = "bet365"
@@ -47,6 +48,13 @@ class LegEval:
 def enabled_markets(path: Path = MARKETS_PATH) -> dict[str, dict[str, Any]]:
     cfg = json.loads(path.read_text(encoding="utf-8"))["sports"]["football"]["markets"]
     return {k: v for k, v in cfg.items() if v["mvp_status"] == "enabled"}
+
+
+def model_validation_status(path: Path = VALIDATION_PATH) -> dict[str, Any]:
+    """Último veredicto del backtesting (``betintel backtest --save-status``)."""
+    if not path.exists():
+        return {"status": "not_validated", "verdict": "No hay backtest registrado para el modelo."}
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def date_window(req: AnalysisRequest, now: datetime) -> tuple[date, date]:
@@ -258,10 +266,25 @@ def analyze(
                                f"{engine.MAX_EVALUATED} combinaciones.")
     passing = [e for e in ranked if e.passes][: request.max_candidates]
 
+    validation = model_validation_status()
+    gated = request.data_origin == "real" and validation.get("status") != "beats_market"
+    if gated:
+        limitations.insert(0, f"Modelo no validado frente al mercado (estado: {validation.get('status')}). "
+                              f"{validation.get('verdict', '')}")
+        if not request.exploratory and passing:
+            empty_reason = (f"{len(passing)} combinadas superarían el perfil, pero no se presentan: en el backtesting el "
+                            f"modelo no supera al mercado (estado: {validation.get('status')}), así que su 'valor' es "
+                            "probablemente error del modelo. Usa exploratory=true para verlas marcadas como EXPLORATORIO.")
+            passing = []
+
     if empty_reason is None and not passing:
         empty_reason = _explain_empty(request, legs, units, result, ranked, profile)
 
     combos = [_to_combination(k, e, legs, request, profile, context) for k, e in enumerate(passing, start=1)]
+    if gated and combos:
+        for c in combos:
+            c.risk_factors.insert(0, "EXPLORATORIO: el modelo no supera al mercado en el backtesting; "
+                                     "el EV mostrado no es fiable.")
     comparison = _comparison(passing, ranked, request) if passing else None
 
     sources = [Source(name=f"Modelo Dixon-Coles ({', '.join(model.meta.get('sources', [])) or 'sin fuentes registradas'})",

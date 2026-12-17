@@ -17,6 +17,7 @@ import json
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from betintel import odds, qa, risk
@@ -92,50 +93,73 @@ def cmd_validate(a: argparse.Namespace) -> int:
     return 0 if result["status"] != "rejected" else 2
 
 
-def _backtest_md(results: list[dict[str, object]]) -> str:
-    lines = ["# Backtesting walk-forward", "", "> Resultados históricos SIMULADOS. No implican rentabilidad futura.", ""]
-    for r in results:
-        cfg, m = r["config"], r["metrics_1x2"]  # type: ignore[index]
-        lines += [f"## xi = {cfg['xi']}", "",  # type: ignore[index]
-                  f"Periodo {r['period']['first']} → {r['period']['last']} · partidos comparados {r['n_compared']} · "  # type: ignore[index]
-                  f"reajustes {r['n_fits']} · sin fugas: {r['no_leakage']}", "",
-                  "| Fuente | Etiqueta | Log loss | Brier | RPS |", "|---|---|---|---|---|"]
-        for name, v in m.items():  # type: ignore[union-attr]
-            lines.append(f"| {name} | {v['label']} | {v['log_loss']:.4f} | {v['brier']:.4f} | {v['rps']:.4f} |")
-        lines += ["", f"Calibración (P local): ECE {r['calibration_home']['ece']:.3f}", "",  # type: ignore[index]
-                  "| Mercado | Umbral EV | Apuestas | ROI | IC 95 % | CLV |", "|---|---|---|---|---|---|"]
-        sims = [("1X2", s) for s in r["simulations_1x2"]] + [("O/U 2,5", s) for s in r["over_under_25"].get("simulations", [])]  # type: ignore[union-attr,operator]
-        for mk, s in sims:
-            roi = "—" if s["roi"] is None else f"{s['roi']:+.1%}"
-            ci = "—" if not s.get("roi_ci95") else f"[{s['roi_ci95'][0]:+.1%}, {s['roi_ci95'][1]:+.1%}]"
-            clv = "—" if s.get("clv") is None else f"{s['clv']:+.1%}"
-            lines.append(f"| {mk} | {s['ev_threshold']:.0%} | {s['n_bets']} | {roi} | {ci} | {clv} |")
-        lines += ["", f"**Veredicto:** {r['verdict']}", ""]
-    return "\n".join(lines)
+def _pct(x: object) -> str:
+    return "—" if x is None else f"{x:+.1%}"  # type: ignore[str-format]
+
+
+def _backtest_md(r: dict[str, Any]) -> str:
+    L = ["# Backtesting walk-forward", "", "> Resultados históricos SIMULADOS. No implican rentabilidad futura.", ""]
+    t = r.get("xi_tuning")
+    if t:
+        L += [f"**Elección de xi en validación** (hasta {t['validation_until']}): "
+              + ", ".join(f"xi={k} → {v:.4f}" for k, v in t["validation_log_loss"].items())
+              + f". Elegido: **{t['chosen_xi']}**. El periodo de test no se usó para elegirlo.", ""]
+    L += [f"Test {r['period']['first']} → {r['period']['last']} · {r['n_predicted']} partidos · "
+          f"{r['n_fits']} reajustes · ascendidos con prior: {r['n_promoted_prior']} · sin fugas: {r['no_leakage']}", "",
+          "## 1X2: modelo frente a referencias (cada una en sus propios partidos)", "",
+          "| Referencia | n | Log loss ref. | Log loss modelo | Diferencia [IC 95 %] | Brier ref./modelo | RPS ref./modelo |",
+          "|---|---|---|---|---|---|---|"]
+    for name, v in r["references"].items():
+        lo, hi = v["log_loss_diff_ci95"]
+        L.append(f"| {name} | {v['n']} | {v['reference']['log_loss']:.4f} | {v['model_same_rows']['log_loss']:.4f} "
+                 f"| {v['log_loss_diff']:+.4f} [{lo:+.4f}, {hi:+.4f}] | {v['reference']['brier']:.4f}/{v['model_same_rows']['brier']:.4f} "
+                 f"| {v['reference']['rps']:.4f}/{v['model_same_rows']['rps']:.4f} |")
+    m, b = r["model_all"], r["base_rates"]
+    L += ["", f"Todos los partidos: modelo {m['log_loss']:.4f} · frecuencias base {b['log_loss']:.4f} (log loss).", "",
+          "## Por temporada", "", "| Temporada | n | Modelo | bet365 cierre (n) |", "|---|---|---|---|"]
+    for s in r["by_season"]:
+        ref = f"{s['bet365_close_log_loss']:.4f} ({s['n_bet365_close']})" if "bet365_close_log_loss" in s else "—"
+        L.append(f"| {s['season']} | {s['n']} | {s['model_log_loss']:.4f} | {ref} |")
+    c = r["calibration"]
+    if "home" in c:
+        L += ["", f"## Calibración (ECE, {c['bins']}, n={c['n']})", "", "| Resultado | Modelo | bet365 cierre |", "|---|---|---|"]
+        L += [f"| {o} | {c[o]['model_ece']:.3f} | {c[o]['bet365_close_ece']:.3f} |" for o in ("home", "draw", "away")]
+    L += ["", "## Apuestas simuladas (cuota previa de bet365; IC por bootstrap de partidos)", "",
+          "| Mercado | Umbral EV | Apuestas | ROI | IC 95 % | CLV (EV vs cierre sin margen) |", "|---|---|---|---|---|---|"]
+    sims = [("1X2", s) for s in r["simulations_1x2"]] + [("O/U 2,5", s) for s in r["over_under_25"].get("simulations", [])]
+    for mk, s in sims:
+        thr = "todas" if s["ev_threshold"] is None else f"{s['ev_threshold']:.0%}"
+        ci = "—" if not s.get("roi_ci95") else f"[{s['roi_ci95'][0]:+.1%}, {s['roi_ci95'][1]:+.1%}]"
+        L.append(f"| {mk} | {thr} | {s['n_bets']} | {_pct(s['roi'])} | {ci} | {_pct(s.get('clv'))} |")
+    L += ["", f"Variantes probadas: {r['n_variants_tested']} (umbrales anidados).", "",
+          f"**Estado del modelo:** `{r['model_status']}`", "", f"**Veredicto:** {r['verdict']}", ""]
+    return "\n".join(L)
 
 
 def cmd_backtest(a: argparse.Namespace) -> int:
+    import pandas as pd
+
     from betintel import backtest
     from betintel.data import football_data
 
     df = football_data.load_many(a.csv)
-    results = []
-    for xi in a.xi:
-        cfg = backtest.BacktestConfig(xi=xi, refit_days=a.refit_days, min_train_matches=a.min_train,
-                                      ev_thresholds=tuple(a.thresholds))
-        res = backtest.run(df, cfg)
-        res["sources"] = {Path(p).name: football_data.sha256(p) for p in a.csv}
-        results.append(res)
-        m = res["metrics_1x2"]
-        print(f"xi={xi}: log loss modelo {m['model_1x2']['log_loss']:.4f} | mejor referencia "
-              f"{res['best_reference']} {m[res['best_reference']]['log_loss']:.4f} | sin fugas: {res['no_leakage']}")
+    cfg = backtest.BacktestConfig(xi=a.xi, refit_days=a.refit_days, min_train_matches=a.min_train,
+                                  ev_thresholds=tuple(a.thresholds))
+    until = pd.Timestamp(a.validation_until) if a.validation_until else None
+    res = backtest.run(df, cfg, xi_grid=a.xi_grid, validation_until=until)
+    res["sources"] = {Path(p).name: football_data.sha256(p) for p in a.csv}
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    out.with_suffix(".md").write_text(_backtest_md(results), encoding="utf-8")
+    out.write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out.with_suffix(".md").write_text(_backtest_md(res), encoding="utf-8")
+    print(f"Estado del modelo: {res['model_status']}. {res['verdict']}")
     print(f"Informe: {out} y {out.with_suffix('.md')}")
-    if len(a.xi) > 1:
-        print(f"Aviso: se han probado {len(a.xi)} valores de xi; elegir uno con este mismo periodo es sobreajuste.")
+    if a.save_status:
+        status = {"model": "dixon_coles", "status": res["model_status"], "verdict": res["verdict"],
+                  "period": res["period"], "xi": res["config"]["xi"], "main_reference": res["main_reference"],
+                  "sources": sorted(res["sources"]), "created_at": datetime.now(ZoneInfo("UTC")).isoformat(timespec="seconds")}
+        Path(a.save_status).write_text(json.dumps(status, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"Estado de validación guardado en {a.save_status}")
     return 0
 
 
@@ -214,7 +238,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     bt = sub.add_parser("backtest", help="Validación walk-forward")
     bt.add_argument("--csv", nargs="+", required=True)
-    bt.add_argument("--xi", type=float, nargs="+", default=[0.0019])
+    bt.add_argument("--xi", type=float, default=0.0019, help="xi fijo (si no se usa --xi-grid)")
+    bt.add_argument("--xi-grid", type=float, nargs="+", help="Valores de xi a elegir en validación")
+    bt.add_argument("--validation-until", help="Fin (exclusivo) del periodo de validación, AAAA-MM-DD")
+    bt.add_argument("--save-status", help="Guardar el estado de validación (p. ej. config/model_validation.json)")
     bt.add_argument("--refit-days", type=int, default=7)
     bt.add_argument("--min-train", type=int, default=380, help="Partidos iniciales solo de entrenamiento")
     bt.add_argument("--thresholds", type=float, nargs="+", default=[0.0, 0.03, 0.05, 0.10])

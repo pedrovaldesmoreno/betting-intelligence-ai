@@ -38,19 +38,33 @@ def test_calibration_and_bootstrap() -> None:
     assert all(math.isnan(x) for x in backtest.bootstrap_roi(np.array([])))
 
 
+def test_bootstrap_by_match_and_equal_mass_ece() -> None:
+    profits = np.array([2.0, -2.0, 1.0, -1.0])
+    stakes = np.array([2.0, 2.0, 1.0, 1.0])
+    lo, hi = backtest.bootstrap_roi(profits, 500, 0, stakes)
+    assert lo <= 0 <= hi
+    p = np.array([0.2] * 5 + [0.8] * 5)
+    y = np.array([0, 0, 0, 0, 1, 1, 1, 1, 1, 0], dtype=float)
+    assert backtest.calibration_equal_mass(p, y, bins=2) == pytest.approx(0.0)
+
+
 @pytest.fixture(scope="module")
-def result():
+def world():
     params = synthetic.true_params()
     hist = synthetic.add_market_odds(synthetic.simulate_history(params, seasons=3), params)
+    return hist
+
+
+@pytest.fixture(scope="module")
+def result(world):
     cfg = backtest.BacktestConfig(min_train_matches=380, refit_days=14, n_boot=300)
-    pred = backtest.walk_forward(hist, cfg)
-    return hist, pred, backtest.run(hist, cfg)
+    pred = backtest.walk_forward(world, cfg)
+    return world, pred, backtest.run(world, cfg)
 
 
 def test_walk_forward_has_no_leakage(result) -> None:
-    hist, pred, res = result
+    _, pred, res = result
     assert res["no_leakage"] is True
-    assert backtest.check_no_leakage(pred)
     assert (pred.frame["fit_as_of"] <= pred.frame["date"]).all()
     for fit in pred.fit_log:
         assert fit["last_train_date"] < fit["as_of"]
@@ -63,31 +77,65 @@ def test_leakage_detector_catches_future_fit(result) -> None:
     assert not backtest.check_no_leakage(bad)
 
 
-def test_same_matches_for_model_and_references(result) -> None:
+def test_every_match_is_predicted_and_each_reference_has_its_n(result) -> None:
     _, _, res = result
-    assert res["n_compared"] == res["n_predicted"] == 760
-    for v in res["metrics_1x2"].values():
-        assert set(v) >= {"label", "log_loss", "brier", "rps"}
+    assert res["n_predicted"] == 760
+    for v in res["references"].values():
+        assert v["n"] <= res["n_predicted"]
+        assert v["log_loss_diff"] == pytest.approx(v["model_same_rows"]["log_loss"] - v["reference"]["log_loss"])
+    assert {"bet365_close", "pinnacle_close", "bet365_open", "bet365_close_shin"} <= set(res["references"])
+    assert sum(s["n"] for s in res["by_season"]) == res["n_predicted"]
 
 
-def test_closing_market_beats_model_and_verdict_says_so(result) -> None:
-    """Con un mercado de cierre casi perfecto, el backtest debe reconocer que el modelo no lo supera."""
+def test_reference_rows_handle_missing_odds(world) -> None:
+    hist = world.copy()
+    hist.loc[hist.index[-100:], ["PSCH", "PSCD", "PSCA"]] = np.nan
+    res = backtest.run(hist, backtest.BacktestConfig(min_train_matches=380, refit_days=28, n_boot=200))
+    assert res["references"]["pinnacle_close"]["n"] == res["n_predicted"] - 100
+    assert res["references"]["bet365_close"]["n"] == res["n_predicted"]
+
+
+def test_closing_market_beats_model_and_status_says_so(result) -> None:
     _, _, res = result
-    m = res["metrics_1x2"]
-    assert m["bet365_close"]["log_loss"] < m["model_1x2"]["log_loss"] < m["base_rates"]["log_loss"]
-    assert res["model_beats_best_reference"] is False
-    assert "NO supera" in res["verdict"]
+    ref = res["references"]["bet365_close"]
+    assert ref["reference"]["log_loss"] < ref["model_same_rows"]["log_loss"] < res["base_rates"]["log_loss"]
+    assert res["model_status"] in {"worse_than_market", "inconclusive"}
+    assert res["model_status"] != "beats_market"
 
 
-def test_simulations_are_labelled_and_counted(result) -> None:
+def test_simulations_include_bet_all_baseline_and_devig_clv(result) -> None:
     _, _, res = result
-    assert res["n_variants_tested"] == 8
-    for s in res["simulations_1x2"] + res["over_under_25"]["simulations"]:
+    sims = res["simulations_1x2"]
+    assert sims[0]["ev_threshold"] is None and sims[0]["n_bets"] == 3 * res["n_predicted"]
+    for s in sims + res["over_under_25"]["simulations"]:
         assert s["label"] == "simulated"
         if s["n_bets"]:
             assert s["roi_ci95"][0] <= s["roi"] <= s["roi_ci95"][1]
-    n_bets = [s["n_bets"] for s in res["simulations_1x2"]]
-    assert n_bets == sorted(n_bets, reverse=True)  # umbral más alto → menos apuestas
+            assert -1 < s["clv"] < 1
+    n_bets = [s["n_bets"] for s in sims[1:]]
+    assert n_bets == sorted(n_bets, reverse=True)
+
+
+def test_xi_tuning_uses_only_validation_period(world) -> None:
+    cfg = backtest.BacktestConfig(min_train_matches=380, refit_days=28, n_boot=200)
+    until = world["date"].iloc[760]
+    res = backtest.run(world, cfg, xi_grid=[0.0, 0.004], validation_until=until)
+    assert res["xi_tuning"]["chosen_xi"] in (0.0, 0.004)
+    assert res["config"]["xi"] == res["xi_tuning"]["chosen_xi"]
+    assert res["period"]["first"] >= until.date().isoformat()
+    assert res["n_variants_tested"] == 2 * 2 * len(cfg.ev_thresholds)
+    with pytest.raises(ValueError):
+        backtest.run(world, cfg, xi_grid=[0.0])
+
+
+def test_promoted_team_uses_prior(world) -> None:
+    hist = world.copy()
+    late = hist.index[-5:]
+    hist.loc[late, "home"] = "Recién Ascendido"
+    pred = backtest.walk_forward(hist, backtest.BacktestConfig(min_train_matches=380, refit_days=28))
+    assert pred.n_promoted_prior >= 1
+    row = pred.frame[pred.frame["promoted_prior"]].iloc[0]
+    assert row["p_home"] + row["p_draw"] + row["p_away"] == pytest.approx(1.0)
 
 
 def test_requires_enough_data() -> None:
@@ -97,7 +145,9 @@ def test_requires_enough_data() -> None:
         backtest.walk_forward(hist, backtest.BacktestConfig(min_train_matches=len(hist)))
 
 
-def test_cli_backtest(tmp_path, capsys) -> None:
+def test_cli_backtest(tmp_path) -> None:
+    import json
+
     from betintel.cli import main
 
     params = synthetic.true_params()
@@ -107,7 +157,10 @@ def test_cli_backtest(tmp_path, capsys) -> None:
                       AwayTeam=hist["away"], FTHG=hist["hg"], FTAG=hist["ag"])
     keep = ["Div", "Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"] + [c for c in hist.columns if c.startswith(("B365", "PS"))]
     out[keep].to_csv(csv_path, index=False)
-    rc = main(["backtest", "--csv", str(csv_path), "--refit-days", "28", "--out", str(tmp_path / "bt.json")])
+    status = tmp_path / "status.json"
+    rc = main(["backtest", "--csv", str(csv_path), "--refit-days", "28", "--out", str(tmp_path / "bt.json"),
+               "--save-status", str(status)])
     assert rc == 0
     md = (tmp_path / "bt.md").read_text(encoding="utf-8")
-    assert "SIMULADOS" in md and "Veredicto" in md
+    assert "SIMULADOS" in md and "Veredicto" in md and "Por temporada" in md
+    assert json.loads(status.read_text(encoding="utf-8"))["status"] in {"worse_than_market", "inconclusive", "beats_market"}

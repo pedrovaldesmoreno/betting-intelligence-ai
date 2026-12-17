@@ -102,6 +102,7 @@ class AnalysisRequest(_Strict):
     markets_excluded: list[str] = Field(default_factory=list)
     allow_same_match: bool = False
     max_candidates: int = Field(default=5, ge=1, le=20)
+    exploratory: bool = False
     budget: Budget | None = None
     data_origin: DataOrigin
 

@@ -10,11 +10,19 @@ los resultados.
 
 ```bash
 python -m betintel backtest --csv data/raw/SP1_2122.csv … data/raw/SP1_2526.csv \
-       --min-train 760 --xi 0.0019 --out reports/backtest_SP1.json
+       --min-train 380 --xi-grid 0 0.0019 0.004 --validation-until 2023-07-01 \
+       --out reports/backtest_SP1.json --save-status config/model_validation.json
 ```
 
-Genera JSON y Markdown con métricas del modelo y de las referencias sobre los mismos
-partidos, tabla de calibración, apuestas simuladas por umbral de EV y veredicto.
+- xi se elige en el periodo de validación (antes de `--validation-until`); el test empieza
+  después y no interviene en la elección.
+- Cada referencia se compara con el modelo en SUS partidos (con su `n`) y con IC 95 % de la
+  diferencia de log loss por bootstrap de partidos. Desglose por temporada.
+- CLV = probabilidad de cierre sin margen × cuota tomada − 1. Incluye "apostar a todo"
+  como referencia de las simulaciones.
+- `--save-status` guarda el veredicto (`beats_market`, `inconclusive`, `worse_than_market`).
+  Mientras no sea `beats_market`, los análisis reales no muestran candidatas salvo con
+  `"exploratory": true` (marcadas EXPLORATORIO).
 
 ## Protocolo obligatorio
 

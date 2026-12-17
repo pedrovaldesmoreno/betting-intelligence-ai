@@ -50,18 +50,21 @@ Criterios de aceptación:
   con un hecho sin fuente (test con caso preparado).
 - Caché local y control de cuota de peticiones (no superar los límites gratuitos).
 
-## Fase 4 — Backtesting y validación
+## Fase 4 — Backtesting y validación ✅ (con resultado negativo para el modelo)
 
-Dependencias a aprobar: scikit-learn, duckdb (o SQLite sin dependencias).
+Sin dependencias nuevas (métricas implementadas con numpy).
 
 Criterios de aceptación:
-- Walk-forward por jornadas: el modelo de la jornada *t* solo usa datos < *t* (test de fuga).
-- Métricas por mercado: Brier, log loss, RPS (1X2), curvas de calibración.
-- Referencias: implícita de bet365 al cierre des-margenada, implícita de Pinnacle, y
-  "siempre favorito". El informe dice explícitamente si el modelo NO las supera.
-- ROI simulado con cuotas de apertura y de cierre por separado, con intervalo bootstrap.
-- `quant-reviewer` revisa el informe de backtesting; los perfiles de riesgo se
-  recalibran o se documenta por qué no.
+- [x] Walk-forward semanal: cada ajuste solo usa partidos anteriores (test de fuga).
+- [x] Métricas por mercado: log loss, Brier, RPS (1X2), log loss y Brier (O/U 2,5), ECE por
+      tramos de igual masa para los tres resultados, junto al del mercado.
+- [x] Referencias: cierre de Pinnacle y bet365 (multiplicativo y Shin), apertura de bet365 y
+      frecuencias base; cada una con su `n` e IC de la diferencia. Desglose por temporada.
+- [x] ROI simulado con cuotas previas, IC por bootstrap de partidos, CLV contra el cierre sin
+      margen, referencia "apostar a todo" y número de variantes probadas.
+- [x] xi elegido en un periodo de validación anterior al test.
+- [x] `quant-reviewer` revisó el primer backtest; sus hallazgos se corrigieron.
+- [x] Perfiles: puerta de validación en lugar de recalibrar umbrales (ver `docs/05`).
 
 ## Fase 5 — Interfaz local
 

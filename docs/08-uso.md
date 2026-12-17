@@ -65,7 +65,19 @@ python -m betintel validate reports/2026-12-19.json --now 2026-12-19T12:00:00+01
 
 O, desde Claude Code: `/accumulator-analysis mañana 3 selecciones cuota 4.5 moderado`.
 
-## 5. Cómo leer el resultado
+## 5. Backtesting y estado del modelo
+
+```bash
+python -m betintel download --division SP1 --seasons 2122 2223
+python -m betintel backtest --csv data/raw/SP1_2122.csv data/raw/SP1_2223.csv data/raw/SP1_2324.csv \
+       data/raw/SP1_2425.csv data/raw/SP1_2526.csv --min-train 380 --xi-grid 0 0.0019 0.004 \
+       --validation-until 2023-07-01 --out reports/backtest_SP1.json --save-status config/model_validation.json
+```
+
+Mientras `config/model_validation.json` no diga `beats_market`, un análisis real devuelve
+resultado vacío salvo que la petición incluya `"exploratory": true`.
+
+## 6. Cómo leer el resultado
 
 - **Resultado vacío** es frecuente y correcto: con la incertidumbre real del modelo, pocas
   selecciones superan los umbrales. El informe explica por qué.

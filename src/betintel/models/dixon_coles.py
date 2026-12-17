@@ -87,14 +87,29 @@ class DixonColesModel:
         except ValueError as exc:
             raise KeyError(f"Equipo sin datos en el modelo: {team}") from exc
 
-    def expected_goals(self, home_team: str, away_team: str) -> tuple[float, float]:
-        h, a = self._idx(home_team), self._idx(away_team)
-        lam = float(np.exp(self.home + self.attack[h] + self.defence[a]))
-        mu = float(np.exp(self.attack[a] + self.defence[h]))
-        return lam, mu
+    def promoted_prior(self, n_weakest: int = 3) -> tuple[float, float]:
+        """(ataque, defensa) para un equipo sin historial: media de los ``n_weakest`` equipos
+        más débiles (menor ataque − defensa). Supuesto: un ascendido rinde como los peores."""
+        strength = self.attack - self.defence
+        weakest = np.argsort(strength)[:n_weakest]
+        return float(self.attack[weakest].mean()), float(self.defence[weakest].mean())
 
-    def predict_matrix(self, home_team: str, away_team: str) -> FloatArray:
-        lam, mu = self.expected_goals(home_team, away_team)
+    def _team_params(self, team: str, allow_prior: bool) -> tuple[float, float]:
+        if team in self.teams:
+            k = self.teams.index(team)
+            return float(self.attack[k]), float(self.defence[k])
+        if allow_prior:
+            return self.promoted_prior()
+        raise KeyError(f"Equipo sin datos en el modelo: {team}")
+
+    def expected_goals(self, home_team: str, away_team: str, allow_prior: bool = False) -> tuple[float, float]:
+        """Goles esperados. Con ``allow_prior`` un equipo desconocido usa ``promoted_prior``."""
+        ah, dh = self._team_params(home_team, allow_prior)
+        aa, da = self._team_params(away_team, allow_prior)
+        return float(np.exp(self.home + ah + da)), float(np.exp(aa + dh))
+
+    def predict_matrix(self, home_team: str, away_team: str, allow_prior: bool = False) -> FloatArray:
+        lam, mu = self.expected_goals(home_team, away_team, allow_prior)
         return score_matrix(lam, mu, self.rho)
 
     def sample_matrices(self, home_team: str, away_team: str, n: int, seed: int) -> list[FloatArray]:
