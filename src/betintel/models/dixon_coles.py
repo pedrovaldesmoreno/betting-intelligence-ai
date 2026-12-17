@@ -42,22 +42,33 @@ def tau(i: NDArray[Any], j: NDArray[Any], lam: FloatArray, mu: FloatArray, rho: 
     return out
 
 
+MAX_GOALS_LIMIT = 100
+
+
 def score_matrix(lam: float, mu: float, rho: float = 0.0, max_goals: int = MAX_GOALS) -> FloatArray:
-    """Matriz P[i, j] truncada en ``max_goals`` y renormalizada."""
+    """Matriz P[i, j] truncada en ``max_goals`` y renormalizada.
+
+    Si la masa truncada es < 0,999 (goles esperados extremos, p. ej. un ajuste degenerado en
+    el backtest), amplía la matriz hasta cubrirla en vez de fallar; las funciones de mercado
+    no dependen del tamaño. Por encima de ``MAX_GOALS_LIMIT`` sí es un error.
+    """
     if lam <= 0 or mu <= 0:
         raise ValueError("λ y μ deben ser positivos")
-    k = np.arange(max_goals + 1)
-    log_fact = gammaln(k + 1)
-    ph = np.exp(k * np.log(lam) - lam - log_fact)
-    pa = np.exp(k * np.log(mu) - mu - log_fact)
-    m = np.outer(ph, pa)
-    i, j = np.meshgrid(k, k, indexing="ij")
-    m = m * tau(i, j, np.full_like(m, lam), np.full_like(m, mu), rho)
-    m = np.clip(m, 0.0, None)
-    total = m.sum()
-    if total < 0.999:
-        raise ValueError(f"Matriz truncada con masa {total:.4f} < 0,999: aumentar max_goals")
-    return m / total
+    while True:
+        k = np.arange(max_goals + 1)
+        log_fact = gammaln(k + 1)
+        ph = np.exp(k * np.log(lam) - lam - log_fact)
+        pa = np.exp(k * np.log(mu) - mu - log_fact)
+        m = np.outer(ph, pa)
+        i, j = np.meshgrid(k, k, indexing="ij")
+        m = m * tau(i, j, np.full_like(m, lam), np.full_like(m, mu), rho)
+        m = np.clip(m, 0.0, None)
+        total = m.sum()
+        if total >= 0.999:
+            return m / total
+        if max_goals >= MAX_GOALS_LIMIT:
+            raise ValueError(f"Matriz truncada con masa {total:.4f} < 0,999 incluso con {max_goals} goles")
+        max_goals = min(2 * max_goals, MAX_GOALS_LIMIT)
 
 
 def time_weights(dates: Sequence[date], as_of: date, xi: float) -> FloatArray:

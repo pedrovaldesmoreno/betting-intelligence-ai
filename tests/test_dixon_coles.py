@@ -129,3 +129,13 @@ def test_l2_shrinks_team_parameters(synthetic_world) -> None:
     assert mild.meta["l2"] == 5.0
     with pytest.raises(ValueError):
         fit_dixon_coles(*args, l2=-1.0)
+
+
+def test_score_matrix_grows_for_extreme_rates() -> None:
+    m = score_matrix(12.0, 0.5, 0.0)
+    assert m.shape[0] > 16 and m.sum() == pytest.approx(1.0)
+    # Media de goles del local ≈ λ (la truncadura ya no recorta masa apreciable).
+    assert (np.arange(m.shape[0]) * m.sum(axis=1)).sum() == pytest.approx(12.0, abs=0.02)
+    assert score_matrix(1.4, 1.1, -0.05).shape == (16, 16)
+    with pytest.raises(ValueError):
+        score_matrix(500.0, 1.0)
