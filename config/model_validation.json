@@ -1,10 +1,62 @@
 {
   "model": "dixon_coles",
   "status": "worse_than_market",
-  "verdict": "Backtest walk-forward LaLiga 2023/24–2025/26 (1.140 partidos, xi 0.0 elegido en validación 2022/23): log loss 1X2 del modelo 0.9834 frente a 0.9544 del cierre de bet365 (diferencia +0.0290, IC 95 % [+0.0098, +0.0585]) y +0.0323 [+0.0095, +0.0681] frente al cierre de Pinnacle (948 partidos). Peor en las tres temporadas. Over/Under 2,5 también peor que el cierre de bet365. Ninguna de las 24 variantes de apuesta tiene IC 95 % del ROI por encima de 0; CLV entre −4,3 % y −5,1 %.",
-  "period": {"first": "2023-08-11", "last": "2026-05-24"},
-  "xi": 0.0,
+  "verdict": "Log loss 1X2 del modelo 0.9696 frente a 0.9485 de pinnacle_close en 948 partidos (diferencia +0.0210, IC 95 % [+0.0107, +0.0320]). Over/Under 2,5: 0.6711 frente a 0.6623 del cierre de bet365 (IC 95 % de la diferencia [+0.0007, +0.0171]). Es PEOR que el mercado en al menos un mercado: el 'valor' que detecte es probablemente error del modelo. Ninguna de las 8 variantes de apuesta simuladas tiene un IC 95 % del ROI por encima de 0: no hay evidencia de rentabilidad.",
+  "market_status": {
+    "1x2": "worse_than_market",
+    "over_under_25": "worse_than_market"
+  },
+  "period": {
+    "first": "2023-08-11",
+    "last": "2026-05-24"
+  },
+  "xi": 0.001,
+  "l2": 10.0,
+  "validation": {
+    "validation_period": {
+      "first": "2018-08-17",
+      "last": "2023-06-04"
+    },
+    "n_validation": 1900,
+    "xi_grid": [
+      0.001,
+      0.002
+    ],
+    "l2_grid": [
+      3.0,
+      10.0,
+      20.0,
+      50.0
+    ]
+  },
   "main_reference": "pinnacle_close",
-  "sources": ["SP1_2122.csv", "SP1_2223.csv", "SP1_2324.csv", "SP1_2425.csv", "SP1_2526.csv"],
-  "created_at": "2026-12-17T11:48:30+00:00"
+  "sources": [
+    "SP1_1718.csv",
+    "SP1_1819.csv",
+    "SP1_1920.csv",
+    "SP1_2021.csv",
+    "SP1_2122.csv",
+    "SP1_2223.csv",
+    "SP1_2324.csv",
+    "SP1_2425.csv",
+    "SP1_2526.csv"
+  ],
+  "created_at": "2026-12-17T15:41:32+00:00",
+  "blend_evaluation": {
+    "model": "dixon_coles+market_blend",
+    "result": "inconclusive",
+    "market_result": {
+      "1x2": "inconclusive",
+      "over_under_25": "inconclusive",
+      "1x2_vs_input": "inconclusive"
+    },
+    "verdict": "Log loss 1X2 del modelo 0.9489 frente a 0.9485 de pinnacle_close en 948 partidos (diferencia +0.0004, IC 95 % [-0.0042, +0.0053]). Over/Under 2,5: 0.6655 frente a 0.6623 del cierre de bet365 (IC 95 % de la diferencia [-0.0004, +0.0067]). Frente a su propia entrada (bet365_open): diferencia +0.00002 (IC 95 % [-0.00000, +0.00004]). No se puede distinguir del mercado con estos datos. Ninguna de las 8 variantes de apuesta simuladas tiene un IC 95 % del ROI por encima de 0: no hay evidencia de rentabilidad.",
+    "weights": {
+      "w_1x2": 0.0024216525855815267,
+      "w_over_under_25": 0.0,
+      "n_validation": 1520,
+      "market_input": "bet365 apertura sin margen (multiplicativo)"
+    },
+    "used_by_gate": false
+  }
 }

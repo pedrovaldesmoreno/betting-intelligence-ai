@@ -244,8 +244,8 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("fit", help="Ajustar Dixon-Coles")
     f.add_argument("--csv", nargs="+", required=True)
     f.add_argument("--as-of", help="Fecha de corte (exclusiva), AAAA-MM-DD")
-    f.add_argument("--xi", type=float, default=0.0, help="Decaimiento temporal por día (0.0 = el elegido en validación, ver config/model_validation.json)")
-    f.add_argument("--l2", type=float, default=0.0, help="Regularización de ataques y defensas")
+    f.add_argument("--xi", type=float, default=0.001, help="Decaimiento temporal por día (por defecto, el elegido en validación; ver config/model_validation.json)")
+    f.add_argument("--l2", type=float, default=10.0, help="Regularización de ataques y defensas (por defecto, la elegida en validación)")
     f.add_argument("--out", required=True)
     f.set_defaults(func=cmd_fit)
 

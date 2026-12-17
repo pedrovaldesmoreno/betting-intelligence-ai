@@ -79,6 +79,9 @@ Criterios de aceptación:
 
 ## Fase 6 — Optimización y nuevos deportes
 
+> 2026-12-17: hecha la mejora del modelo de goles (L2, validación de origen móvil, mezcla con
+> la apertura). Sigue sin superar al mercado: ver `docs/11-cierre-fase-6.md`.
+
 - Mejorar solo modelos que superen a las referencias en la Fase 4.
 - Modelos de córners/tarjetas (p. ej. binomial negativa) con su propia validación antes
   de habilitarlos en `config/markets.json`.
