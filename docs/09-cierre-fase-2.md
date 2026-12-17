@@ -35,8 +35,10 @@ coherente con el principio de no forzar apuestas, pero los umbrales y la estimac
 intervalo deben calibrarse en la Fase 4 con datos reales.
 
 ## Limitaciones
-- No probado aún con CSV reales descargados (el entorno de desarrollo no tenía acceso a
-  football-data.co.uk); el lector está probado con ficheros de ejemplo con su formato.
+- Probado con datos reales en el Mac de Pedro: LaLiga 2023/24–2025/26 (1.140 partidos,
+  26 equipos, peso efectivo 519), ventaja local 0,293 (×1,34), ρ = 0,011, ajuste en ~6 s.
+  Orden de ataque y defensa coherente (Barcelona y Real Madrid arriba). Aún sin análisis
+  real con cuotas de bet365.
 - Sin contraste con penaltyblog (no aprobado); sustituido por GLM de statsmodels.
 - Córners y tarjetas siguen desactivados.
 - El calendario y las cuotas se introducen por CSV hasta la Fase 3.

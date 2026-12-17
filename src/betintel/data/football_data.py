@@ -65,16 +65,16 @@ def load(path: str | Path) -> pd.DataFrame:
     if df["date"].isna().any():
         raise ValueError(f"{path}: fechas no reconocidas")
     keep = [c for c in ODDS_COLUMNS + STATS_COLUMNS if c in df.columns]
-    out = pd.DataFrame({
+    cols = {
         "date": df["date"],
         "division": df["Div"] if "Div" in df.columns else "",
         "home": df["HomeTeam"].astype(str).str.strip(),
         "away": df["AwayTeam"].astype(str).str.strip(),
         "hg": df["FTHG"].astype(int),
         "ag": df["FTAG"].astype(int),
-    })
-    for c in keep:
-        out[c] = pd.to_numeric(df[c], errors="coerce")
+    }
+    cols.update({c: pd.to_numeric(df[c], errors="coerce") for c in keep})
+    out = pd.DataFrame(cols)
     return out.sort_values("date", kind="stable").reset_index(drop=True)
 
 
