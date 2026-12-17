@@ -126,7 +126,9 @@ def test_tuning_uses_only_validation_period(world) -> None:
     assert len(t["validation_log_loss"]) == 4
     assert (res["config"]["xi"], res["config"]["l2"]) == (t["chosen_xi"], t["chosen_l2"])
     assert t["validation_period"]["last"] < until.date().isoformat() <= res["period"]["first"]
-    assert res["n_variants_tested"] == 2 * 4 * len(cfg.ev_thresholds)
+    assert res["n_variants_tested"] == 2 * len(cfg.ev_thresholds)
+    assert res["n_param_combinations_validated"] == 4
+    assert set(t["n_extreme_predictions"]) == set(t["validation_log_loss"])
     with pytest.raises(ValueError):
         backtest.run(world, cfg, xi_grid=[0.0])
 
@@ -143,7 +145,8 @@ def test_blend_is_tuned_in_validation_and_evaluated_on_test(world) -> None:
     # En el mundo sintético el modelo conoce la estructura real, así que aporta algo a la apertura.
     assert b["references"]["bet365_open"]["model_same_rows"]["log_loss"] <= \
         res["references"]["bet365_open"]["model_same_rows"]["log_loss"] + 0.01
-    assert res["n_variants_tested"] == 2 * 2 * len(cfg.ev_thresholds)
+    assert "1x2_vs_input" in b["market_status"] and "1x2_vs_input" not in res["market_status"]
+    assert "propia entrada" in b["verdict"]
 
 
 def test_block_bootstrap_hand_cases() -> None:
@@ -230,5 +233,21 @@ def test_cli_backtest_with_tuning_and_blend(tmp_path) -> None:
     md = (tmp_path / "bt.md").read_text(encoding="utf-8")
     assert "Mezcla modelo + apertura" in md and "l2=" in md and "Mismas filas" in md
     st = json.loads(status.read_text(encoding="utf-8"))
-    assert st["l2"] in (0.0, 5.0) and st["blend"]["model"] == "dixon_coles+market_blend"
+    assert st["l2"] in (0.0, 5.0) and st["blend_evaluation"]["model"] == "dixon_coles+market_blend"
+    assert st["blend_evaluation"]["used_by_gate"] is False and "status" not in st["blend_evaluation"]
+    assert st["validation"]["n_validation"] > 0 and st["validation"]["l2_grid"] == [0.0, 5.0]
     assert set(st["market_status"]) == {"1x2", "over_under_25"}
+
+
+def test_thin_history_team_uses_prior_and_extremes_are_counted(world) -> None:
+    hist = world.copy()
+    # Un equipo nuevo con solo 2 partidos previos (< 3 efectivos) usa el prior en vez de sus parámetros.
+    first_test = hist.index[400]
+    hist.loc[hist.index[395:397], "home"] = "Casi Nuevo"
+    hist.loc[first_test, "home"] = "Casi Nuevo"
+    cfg = backtest.BacktestConfig(min_train_matches=380, refit_days=28)
+    pred = backtest.walk_forward(hist, cfg)
+    row = pred.frame.loc[first_test]
+    assert bool(row["promoted_prior"])
+    assert 0.05 <= row["lam"] <= 6.0 and not bool(row["extreme"])
+    assert pred.n_extreme == int(pred.frame["extreme"].sum())

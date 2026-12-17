@@ -80,14 +80,14 @@ la cuota de apertura:
 ```bash
 python -m betintel download --division SP1 --seasons 1718 1819 1920 2021
 python -m betintel backtest --csv data/raw/SP1_1718.csv ... data/raw/SP1_2526.csv --min-train 380 \
-       --xi-grid 0 0.001 0.002 0.004 0.008 --l2-grid 0 1 3 10 --blend \
+       --xi-grid 0.001 0.002 --l2-grid 3 10 20 50 --blend \
        --validation-until 2023-07-01 --out reports/backtest_SP1_f6.json --save-status config/model_validation.json
 ```
 
 Mientras `config/model_validation.json` no diga `beats_market` (en 1X2 **y** en Over/Under 2,5),
 un análisis real devuelve resultado vacío salvo que la petición incluya `"exploratory": true`.
 La puerta solo acepta el veredicto si el modelo cargado tiene el mismo `xi`, el mismo `l2` y
-fuentes incluidas en las validadas. Un veredicto de la mezcla (`blend`) no valida el modelo solo.
+fuentes incluidas en las validadas. La mezcla se guarda en `blend_evaluation` solo como información (`used_by_gate: false`); además debe mejorar su propia entrada (la cuota de apertura). Equipos con menos de 3 partidos efectivos usan el prior de ascendido.
 
 ## 6. Cómo leer el resultado
 

@@ -106,7 +106,8 @@ def _backtest_md(r: dict[str, Any]) -> str:
               + ", ".join(f"{k} → {v:.4f}" for k, v in t["validation_log_loss"].items())
               + f". Elegido: **xi={t['chosen_xi']}, l2={t['chosen_l2']}**. El periodo de test no se usó.", ""]
     L += [f"Test {r['period']['first']} → {r['period']['last']} · {r['n_predicted']} partidos · "
-          f"{r['n_fits']} reajustes · ascendidos con prior: {r['n_promoted_prior']} · sin fugas: {r['no_leakage']}", "",
+          f"{r['n_fits']} reajustes · con prior de ascendido: {r['n_promoted_prior']} · predicciones extremas: "
+          f"{r.get('n_extreme_predictions', '—')} · sin fugas: {r['no_leakage']}", "",
           "## 1X2: modelo frente a referencias (cada una en sus propios partidos)", "",
           "| Referencia | n | Log loss ref. | Log loss modelo | Diferencia [IC 95 %] | Brier ref./modelo | RPS ref./modelo |",
           "|---|---|---|---|---|---|---|"]
@@ -136,7 +137,9 @@ def _backtest_md(r: dict[str, Any]) -> str:
         thr = "todas" if s["ev_threshold"] is None else f"{s['ev_threshold']:.0%}"
         ci = "—" if not s.get("roi_ci95") else f"[{s['roi_ci95'][0]:+.1%}, {s['roi_ci95'][1]:+.1%}]"
         L.append(f"| {mk} | {thr} | {s['n_bets']} | {_pct(s['roi'])} | {ci} | {_pct(s.get('clv'))} |")
-    L += ["", f"Variantes probadas: {r['n_variants_tested']} (umbrales anidados).", "",
+    L += ["", f"Variantes de apuesta simuladas en test: {r['n_variants_tested']} (umbrales anidados × mercados)"
+          + (f"; combinaciones de parámetros validadas solo por log loss: {r['n_param_combinations_validated']}"
+             if r.get("n_param_combinations_validated") else "") + ".", "",
           f"**Estado del modelo:** `{r['model_status']}` (por mercado: "
           + ", ".join(f"{k} `{v}`" for k, v in r.get("market_status", {}).items()) + ")", "",
           f"**Veredicto:** {r['verdict']}", ""]
@@ -170,15 +173,20 @@ def cmd_backtest(a: argparse.Namespace) -> int:
         print(f"Mezcla con apertura: {res['blend']['model_status']}. {res['blend']['verdict']}")
     print(f"Informe: {out} y {out.with_suffix('.md')}")
     if a.save_status:
+        t = res.get("tuning") or {}
         status = {"model": "dixon_coles", "status": res["model_status"], "verdict": res["verdict"],
                   "market_status": res["market_status"],
                   "period": res["period"], "xi": res["config"]["xi"], "l2": res["config"]["l2"],
+                  "validation": {k: t[k] for k in ("validation_period", "n_validation", "xi_grid", "l2_grid")
+                                 if k in t} or None,
                   "main_reference": res["main_reference"],
                   "sources": sorted(res["sources"]), "created_at": datetime.now(ZoneInfo("UTC")).isoformat(timespec="seconds")}
         if "blend" in res:
             b = res["blend"]
-            status["blend"] = {"model": b["model"], "status": b["model_status"], "market_status": b["market_status"],
-                               "verdict": b["verdict"], "weights": b["weights"]}
+            # Solo informativo: la puerta lee únicamente "status" del nivel superior (modelo solo).
+            status["blend_evaluation"] = {"model": b["model"], "result": b["model_status"],
+                                          "market_result": b["market_status"], "verdict": b["verdict"],
+                                          "weights": b["weights"], "used_by_gate": False}
         Path(a.save_status).write_text(json.dumps(status, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"Estado de validación guardado en {a.save_status}")
     return 0

@@ -16,7 +16,7 @@ evalúa su calibración en la Fase 4.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -105,7 +105,9 @@ class DixonColesModel:
         weakest = np.argsort(strength)[:n_weakest]
         return float(self.attack[weakest].mean()), float(self.defence[weakest].mean())
 
-    def _team_params(self, team: str, allow_prior: bool) -> tuple[float, float]:
+    def _team_params(self, team: str, allow_prior: bool, force_prior: Collection[str] = ()) -> tuple[float, float]:
+        if team in force_prior:
+            return self.promoted_prior()
         if team in self.teams:
             k = self.teams.index(team)
             return float(self.attack[k]), float(self.defence[k])
@@ -113,14 +115,17 @@ class DixonColesModel:
             return self.promoted_prior()
         raise KeyError(f"Equipo sin datos en el modelo: {team}")
 
-    def expected_goals(self, home_team: str, away_team: str, allow_prior: bool = False) -> tuple[float, float]:
-        """Goles esperados. Con ``allow_prior`` un equipo desconocido usa ``promoted_prior``."""
-        ah, dh = self._team_params(home_team, allow_prior)
-        aa, da = self._team_params(away_team, allow_prior)
+    def expected_goals(self, home_team: str, away_team: str, allow_prior: bool = False,
+                       force_prior: Collection[str] = ()) -> tuple[float, float]:
+        """Goles esperados. Con ``allow_prior`` un equipo desconocido usa ``promoted_prior``;
+        los equipos de ``force_prior`` (p. ej. con muy pocos partidos) también."""
+        ah, dh = self._team_params(home_team, allow_prior, force_prior)
+        aa, da = self._team_params(away_team, allow_prior, force_prior)
         return float(np.exp(self.home + ah + da)), float(np.exp(aa + dh))
 
-    def predict_matrix(self, home_team: str, away_team: str, allow_prior: bool = False) -> FloatArray:
-        lam, mu = self.expected_goals(home_team, away_team, allow_prior)
+    def predict_matrix(self, home_team: str, away_team: str, allow_prior: bool = False,
+                       force_prior: Collection[str] = ()) -> FloatArray:
+        lam, mu = self.expected_goals(home_team, away_team, allow_prior, force_prior)
         return score_matrix(lam, mu, self.rho)
 
     def sample_matrices(self, home_team: str, away_team: str, n: int, seed: int) -> list[FloatArray]:
@@ -314,6 +319,7 @@ def fit_dixon_coles(
         "l2": l2,
         "n_matches": int(len(hg)),
         "effective_matches": float(w.sum()),
+        "team_effective_matches": {t: float(w[(hi == k) | (ai == k)].sum()) for k, t in enumerate(teams)},
         "fit_rho": fit_rho,
         "neg_loglik": float(res.fun),
     }

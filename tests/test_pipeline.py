@@ -209,6 +209,10 @@ def test_validation_only_applies_to_the_validated_model() -> None:
     assert other_src["status"] == "not_validated"
     assert validation_for_model({"xi": 0.0, "sources": []}, ok)["status"] == "not_validated"
     assert validation_for_model({"xi": 0.0, "l2": 5.0, "sources": ["SP1_2425.csv"]}, ok)["status"] == "not_validated"
+    # Un resultado informativo de la mezcla nunca abre la puerta del modelo solo.
+    worse = {"status": "worse_than_market", "verdict": "x", "xi": 0.0, "sources": ["SP1_2425.csv"],
+             "blend_evaluation": {"result": "beats_market", "used_by_gate": False}}
+    assert validation_for_model({"xi": 0.0, "sources": ["SP1_2425.csv"]}, worse)["status"] == "worse_than_market"
     blend = {**ok, "model": "dixon_coles+market_blend"}
     assert validation_for_model({"xi": 0.0, "sources": ["SP1_2425.csv"]}, blend)["status"] == "not_validated"
     bad = {"status": "worse_than_market", "verdict": "x"}

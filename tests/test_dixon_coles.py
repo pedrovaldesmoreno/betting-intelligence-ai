@@ -139,3 +139,14 @@ def test_score_matrix_grows_for_extreme_rates() -> None:
     assert score_matrix(1.4, 1.1, -0.05).shape == (16, 16)
     with pytest.raises(ValueError):
         score_matrix(500.0, 1.0)
+
+
+def test_force_prior_and_team_effective_matches(synthetic_world) -> None:
+    model = synthetic_world["model"]
+    eff = model.meta["team_effective_matches"]
+    assert set(eff) == set(model.teams) and all(v > 0 for v in eff.values())
+    h, a = model.teams[0], model.teams[1]
+    assert model.expected_goals(h, a, force_prior={h}) != model.expected_goals(h, a)
+    ap, dp = model.promoted_prior()
+    lam, _ = model.expected_goals(h, a, force_prior={h})
+    assert lam == pytest.approx(np.exp(model.home + ap + model.defence[1]))

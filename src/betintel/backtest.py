@@ -41,6 +41,7 @@ CLOSE_1X2 = ("B365CH", "B365CD", "B365CA")
 OPEN_OU = ("B365>2.5", "B365<2.5")
 CLOSE_OU = ("B365C>2.5", "B365C<2.5")
 EPS = 1e-15
+PLAUSIBLE_GOALS = (0.05, 6.0)  # goles esperados fuera de este rango = predicción extrema
 
 
 # ---------------------------------------------------------------------- métricas
@@ -136,6 +137,7 @@ def calibration_equal_mass(p: np.ndarray, y: np.ndarray, bins: int = 10) -> floa
 class BacktestConfig:
     xi: float = 0.0019
     l2: float = 0.0
+    min_team_effective_matches: float = 3.0
     refit_days: int = 7
     min_train_matches: int = 380
     ev_thresholds: Sequence[float] = (0.0, 0.03, 0.05, 0.10)
@@ -148,6 +150,7 @@ class Predictions:
     frame: pd.DataFrame
     n_fits: int
     n_promoted_prior: int
+    n_extreme: int = 0
     fit_log: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -156,7 +159,9 @@ def walk_forward(df: pd.DataFrame, cfg: BacktestConfig, start: pd.Timestamp | No
     """Predice cada partido de [start, end) con un modelo ajustado solo con partidos anteriores.
 
     Por defecto ``start`` es la fecha del partido nº ``min_train_matches``. Los equipos sin
-    historial (ascendidos en su debut) usan ``promoted_prior`` y se marcan.
+    historial (ascendidos en su debut) o con menos de ``min_team_effective_matches`` partidos
+    efectivos (ponderados por tiempo) usan ``promoted_prior`` y se marcan. Se cuentan las
+    predicciones con goles esperados fuera de ``PLAUSIBLE_GOALS``.
     """
     df = df.sort_values("date", kind="stable").reset_index(drop=True)
     if len(df) <= cfg.min_train_matches:
@@ -164,7 +169,7 @@ def walk_forward(df: pd.DataFrame, cfg: BacktestConfig, start: pd.Timestamp | No
     start = (start if start is not None else df.loc[cfg.min_train_matches, "date"]).normalize()
     end = end if end is not None else df["date"].max() + timedelta(days=1)
     rows: list[dict[str, Any]] = []
-    fits, promoted, log = 0, 0, []
+    fits, promoted, extreme, log = 0, 0, 0, []
     block_start = start
     while block_start < end:
         block_end = min(block_start + timedelta(days=cfg.refit_days), end)
@@ -179,19 +184,25 @@ def walk_forward(df: pd.DataFrame, cfg: BacktestConfig, start: pd.Timestamp | No
             fits += 1
             log.append({"as_of": block_start.date().isoformat(), "n_train": len(train),
                         "last_train_date": train["date"].max().date().isoformat(), "n_test": len(test)})
+            eff = model.meta["team_effective_matches"]
+            thin = {t for t, e in eff.items() if e < cfg.min_team_effective_matches}
             for i, r in test.iterrows():
-                prior = r["home"] not in model.teams or r["away"] not in model.teams
+                prior = bool({r["home"], r["away"]} - set(model.teams)) or bool({r["home"], r["away"]} & thin)
                 promoted += int(prior)
-                m = model.predict_matrix(r["home"], r["away"], allow_prior=True)
+                lam, mu = model.expected_goals(r["home"], r["away"], allow_prior=True, force_prior=thin)
+                is_extreme = not all(PLAUSIBLE_GOALS[0] <= g <= PLAUSIBLE_GOALS[1] for g in (lam, mu))
+                extreme += int(is_extreme)
+                m = model.predict_matrix(r["home"], r["away"], allow_prior=True, force_prior=thin)
                 probs = [effective_prob(m, Leg("match_result", o), 2.0) for o in OUTCOMES]
                 over = effective_prob(m, Leg("total_goals", "over", 2.5), 2.0)
                 rows.append({"idx": i, "fit_as_of": block_start, "p_home": probs[0], "p_draw": probs[1],
-                             "p_away": probs[2], "p_over25": over, "promoted_prior": prior})
+                             "p_away": probs[2], "p_over25": over, "promoted_prior": prior,
+                             "lam": lam, "mu": mu, "extreme": is_extreme})
         block_start = block_end
     if not rows:
         raise ValueError("No hay partidos en el periodo de evaluación")
     pred = pd.DataFrame(rows).set_index("idx")
-    return Predictions(df.join(pred, how="inner"), fits, promoted, log)
+    return Predictions(df.join(pred, how="inner"), fits, promoted, extreme, log)
 
 
 def check_no_leakage(pred: Predictions) -> bool:
@@ -212,10 +223,12 @@ def tune_params(df: pd.DataFrame, cfg: BacktestConfig, xi_grid: Sequence[float],
     Devuelve también las predicciones de validación del par elegido (para el peso de la mezcla).
     """
     scores: dict[tuple[float, float], float] = {}
+    extremes: dict[str, int] = {}
     frames: dict[tuple[float, float], pd.DataFrame] = {}
     for xi, l2 in itertools.product(xi_grid, l2_grid):
         f = walk_forward(df, replace(cfg, xi=xi, l2=l2), end=until).frame
         scores[(xi, l2)] = log_loss(f[["p_home", "p_draw", "p_away"]].to_numpy(), _outcome(f))
+        extremes[f"xi={xi},l2={l2}"] = int(f["extreme"].sum())
         frames[(xi, l2)] = f
     best = min(scores, key=lambda k: scores[k])
     vf = frames[best]
@@ -224,7 +237,7 @@ def tune_params(df: pd.DataFrame, cfg: BacktestConfig, xi_grid: Sequence[float],
              "chosen_xi": best[0], "chosen_l2": best[1], "validation_until": until.date().isoformat(),
              "validation_period": {"first": vf["date"].min().date().isoformat(),
                                    "last": vf["date"].max().date().isoformat()},
-             "n_validation": int(len(vf))}, vf)
+             "n_validation": int(len(vf)), "n_extreme_predictions": extremes}, vf)
 
 
 # ---------------------------------------------------------------------- evaluación
@@ -329,7 +342,8 @@ def _simulate(g: pd.DataFrame, model_probs: np.ndarray, open_cols: Sequence[str]
     return out
 
 
-def evaluate(pred: Predictions, cfg: BacktestConfig, n_variants: int | None = None) -> dict[str, Any]:
+def evaluate(pred: Predictions, cfg: BacktestConfig, n_variants: int | None = None,
+             input_reference: str | None = None) -> dict[str, Any]:
     """Métricas en TODOS los partidos predichos, comparación por referencia con su propio n,
     desglose por temporada, calibración y apuestas simuladas."""
     f = pred.frame
@@ -396,12 +410,13 @@ def evaluate(pred: Predictions, cfg: BacktestConfig, n_variants: int | None = No
         ou["simulations"] += [_simulate(g, pm, OPEN_OU, close, won_ou, t, cfg) for t in cfg.ev_thresholds]
 
     nv = n_variants if n_variants is not None else len(cfg.ev_thresholds) * (2 if ou else 1)
-    verdict, status, market_status = _verdict(refs, main_ref, sims_1x2, ou, nv)
+    verdict, status, market_status = _verdict(refs, main_ref, sims_1x2, ou, nv, input_reference)
     return {
         "config": {"xi": cfg.xi, "l2": cfg.l2, "refit_days": cfg.refit_days, "min_train_matches": cfg.min_train_matches,
                    "ev_thresholds": list(cfg.ev_thresholds), "n_boot": cfg.n_boot, "seed": cfg.seed},
         "period": {"first": f["date"].min().date().isoformat(), "last": f["date"].max().date().isoformat()},
         "n_predicted": int(len(f)), "n_fits": pred.n_fits, "n_promoted_prior": pred.n_promoted_prior,
+        "n_extreme_predictions": pred.n_extreme,
         "no_leakage": check_no_leakage(pred),
         "model_all": {"label": "simulated", **_metrics(model, y)},
         "base_rates": {"label": "historical_reference", **_metrics(base, y)},
@@ -427,7 +442,7 @@ def combine_status(statuses: Sequence[str]) -> str:
 
 
 def _verdict(refs: dict[str, Any], main_ref: str | None, sims_1x2: list[dict[str, Any]],
-             ou: dict[str, Any], n_variants: int) -> tuple[str, str, dict[str, str]]:
+             ou: dict[str, Any], n_variants: int, input_reference: str | None = None) -> tuple[str, str, dict[str, str]]:
     parts: list[str] = []
     market_status: dict[str, str] = {"1x2": "not_validated"}
     if main_ref:
@@ -443,6 +458,13 @@ def _verdict(refs: dict[str, Any], main_ref: str | None, sims_1x2: list[dict[str
         parts.append(f"Over/Under 2,5: {r['model_same_rows_log_loss']:.4f} frente a {r['log_loss']:.4f} del cierre "
                      f"de bet365 (IC 95 % de la diferencia [{lo:+.4f}, {hi:+.4f}]).")
         market_status["over_under_25"] = _ci_status(lo, hi)
+    if input_reference and input_reference in refs:
+        # Una mezcla con el mercado debe además mejorar su propia entrada; si no, no aporta nada.
+        r = refs[input_reference]
+        lo, hi = r["log_loss_diff_ci95"]
+        parts.append(f"Frente a su propia entrada ({input_reference}): diferencia {r['log_loss_diff']:+.5f} "
+                     f"(IC 95 % [{lo:+.5f}, {hi:+.5f}]).")
+        market_status["1x2_vs_input"] = _ci_status(lo, hi)
     status = combine_status(list(market_status.values()))
     parts.append({"beats_market": "Supera al mercado en todos los mercados evaluados.",
                   "worse_than_market": "Es PEOR que el mercado en al menos un mercado: el 'valor' que detecte es "
@@ -453,10 +475,10 @@ def _verdict(refs: dict[str, Any], main_ref: str | None, sims_1x2: list[dict[str
     candidates = [s for s in sims_1x2 + sims_ou if s.get("ev_threshold") is not None]
     positive = [s for s in candidates if s.get("roi_ci95") and s["roi_ci95"][0] > 0]
     if positive:
-        parts.append(f"{len(positive)} de {n_variants} variantes tienen IC 95 % del ROI por encima de 0; "
+        parts.append(f"{len(positive)} de {n_variants} variantes simuladas tienen IC 95 % del ROI por encima de 0; "
                      "con tantas variantes puede ser azar: confirmar fuera de muestra.")
     else:
-        parts.append(f"Ninguna de las {n_variants} variantes probadas tiene un IC 95 % del ROI por encima de 0: "
+        parts.append(f"Ninguna de las {n_variants} variantes de apuesta simuladas tiene un IC 95 % del ROI por encima de 0: "
                      "no hay evidencia de rentabilidad.")
     return " ".join(parts), status, market_status
 
@@ -510,15 +532,16 @@ def run(df: pd.DataFrame, cfg: BacktestConfig, xi_grid: Sequence[float] | None =
     y0 = _outcome(df[df["date"] < pred.frame["date"].min()])
     pred.frame.attrs["train_outcome_freq"] = [float((y0 == k).mean()) for k in range(3)]
     n_combos = len(xi_grid or [cfg.xi]) * len(l2_grid or [cfg.l2])
-    n_var = len(cfg.ev_thresholds) * 2 * n_combos * (2 if blend else 1)
+    n_var = len(cfg.ev_thresholds) * 2  # umbrales × mercados simulados en test por modelo evaluado
     res = evaluate(pred, cfg, n_variants=n_var)
     res["tuning"] = tuning
+    res["n_param_combinations_validated"] = n_combos
     res["model"] = "dixon_coles"
     if blend:
         assert vf is not None
         weights = fit_blend_weights(vf)
         bpred = Predictions(_blend_frame(pred.frame, weights["w_1x2"], weights["w_over_under_25"]),
-                            pred.n_fits, pred.n_promoted_prior, pred.fit_log)
-        res["blend"] = evaluate(bpred, cfg, n_variants=n_var) | {"model": "dixon_coles+market_blend",
+                            pred.n_fits, pred.n_promoted_prior, pred.n_extreme, pred.fit_log)
+        res["blend"] = evaluate(bpred, cfg, n_variants=n_var, input_reference="bet365_open") | {"model": "dixon_coles+market_blend",
                                                                  "weights": weights}
     return res
