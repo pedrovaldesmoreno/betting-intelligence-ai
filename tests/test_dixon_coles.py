@@ -105,3 +105,27 @@ def test_save_and_load_roundtrip(synthetic_world, tmp_path) -> None:
 def test_insufficient_data() -> None:
     with pytest.raises(ValueError, match="insuficientes"):
         fit_dixon_coles(["A", "B"], ["B", "C"], [1, 0], [0, 2], [date(2025, 1, 1)] * 2, as_of=date(2025, 2, 1))
+
+
+def test_l2_penalty_hand_value() -> None:
+    from betintel.models.dixon_coles import l2_penalty
+
+    # n = 2: ataques [0.3, -0.3], defensas [0.1, -0.2], ventaja 0.25 y rho -0.1 no cuentan.
+    theta = np.array([0.3, -0.3, 0.1, -0.2, 0.25, -0.1])
+    # 0.5 · 2 · (0.09 + 0.09 + 0.01 + 0.04) = 0.23
+    assert l2_penalty(theta, 2, 2.0) == pytest.approx(0.23)
+    assert l2_penalty(theta, 2, 0.0) == 0.0
+
+
+def test_l2_shrinks_team_parameters(synthetic_world) -> None:
+    h = synthetic_world["hist"]
+    args = (h["home"].tolist(), h["away"].tolist(), h["hg"].tolist(), h["ag"].tolist(),
+            [d.date() for d in h["date"]], synthetic_world["day"])
+    free = synthetic_world["model"]
+    mild = fit_dixon_coles(*args, l2=5.0, estimate_uncertainty=False)
+    huge = fit_dixon_coles(*args, l2=1e6, estimate_uncertainty=False)
+    spread = lambda m: float(np.abs(m.attack).sum() + np.abs(m.defence).sum())  # noqa: E731
+    assert spread(huge) < 1e-3 < spread(mild) < spread(free)
+    assert mild.meta["l2"] == 5.0
+    with pytest.raises(ValueError):
+        fit_dixon_coles(*args, l2=-1.0)

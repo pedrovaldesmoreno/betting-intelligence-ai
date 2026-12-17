@@ -50,7 +50,7 @@ def cmd_fit(a: argparse.Namespace) -> int:
     df = df[df["date"].dt.date < as_of]
     model = fit_dixon_coles(
         df["home"].tolist(), df["away"].tolist(), df["hg"].tolist(), df["ag"].tolist(),
-        [d.date() for d in df["date"]], as_of=as_of, xi=a.xi,
+        [d.date() for d in df["date"]], as_of=as_of, xi=a.xi, l2=a.l2,
         meta={"sources": [Path(p).name for p in a.csv],
               "sources_sha256": {Path(p).name: football_data.sha256(p) for p in a.csv},
               "fitted_at": datetime.now(ZoneInfo("UTC")).isoformat(timespec="seconds")},
@@ -99,11 +99,12 @@ def _pct(x: object) -> str:
 
 def _backtest_md(r: dict[str, Any]) -> str:
     L = ["# Backtesting walk-forward", "", "> Resultados históricos SIMULADOS. No implican rentabilidad futura.", ""]
-    t = r.get("xi_tuning")
+    t = r.get("tuning")
     if t:
-        L += [f"**Elección de xi en validación** (hasta {t['validation_until']}): "
-              + ", ".join(f"xi={k} → {v:.4f}" for k, v in t["validation_log_loss"].items())
-              + f". Elegido: **{t['chosen_xi']}**. El periodo de test no se usó para elegirlo.", ""]
+        L += [f"**Elección de parámetros en validación** ({t['validation_period']['first']} → "
+              f"{t['validation_period']['last']}, {t['n_validation']} partidos, origen móvil): "
+              + ", ".join(f"{k} → {v:.4f}" for k, v in t["validation_log_loss"].items())
+              + f". Elegido: **xi={t['chosen_xi']}, l2={t['chosen_l2']}**. El periodo de test no se usó.", ""]
     L += [f"Test {r['period']['first']} → {r['period']['last']} · {r['n_predicted']} partidos · "
           f"{r['n_fits']} reajustes · ascendidos con prior: {r['n_promoted_prior']} · sin fugas: {r['no_leakage']}", "",
           "## 1X2: modelo frente a referencias (cada una en sus propios partidos)", "",
@@ -114,12 +115,16 @@ def _backtest_md(r: dict[str, Any]) -> str:
         L.append(f"| {name} | {v['n']} | {v['reference']['log_loss']:.4f} | {v['model_same_rows']['log_loss']:.4f} "
                  f"| {v['log_loss_diff']:+.4f} [{lo:+.4f}, {hi:+.4f}] | {v['reference']['brier']:.4f}/{v['model_same_rows']['brier']:.4f} "
                  f"| {v['reference']['rps']:.4f}/{v['model_same_rows']['rps']:.4f} |")
+    sr = r.get("same_rows")
+    if sr:
+        L += ["", f"Mismas filas ({sr['n']}): modelo {sr['model_log_loss']:.4f} · bet365 cierre "
+                  f"{sr['bet365_close_log_loss']:.4f} · Pinnacle cierre {sr['pinnacle_close_log_loss']:.4f}."]
     m, b = r["model_all"], r["base_rates"]
     L += ["", f"Todos los partidos: modelo {m['log_loss']:.4f} · frecuencias base {b['log_loss']:.4f} (log loss).", "",
-          "## Por temporada", "", "| Temporada | n | Modelo | bet365 cierre (n) |", "|---|---|---|---|"]
+          "## Por temporada", "", "| Temporada | n | Modelo | bet365 cierre (n) | n Pinnacle |", "|---|---|---|---|---|"]
     for s in r["by_season"]:
         ref = f"{s['bet365_close_log_loss']:.4f} ({s['n_bet365_close']})" if "bet365_close_log_loss" in s else "—"
-        L.append(f"| {s['season']} | {s['n']} | {s['model_log_loss']:.4f} | {ref} |")
+        L.append(f"| {s['season']} | {s['n']} | {s['model_log_loss']:.4f} | {ref} | {s.get('n_pinnacle_close', '—')} |")
     c = r["calibration"]
     if "home" in c:
         L += ["", f"## Calibración (ECE, {c['bins']}, n={c['n']})", "", "| Resultado | Modelo | bet365 cierre |", "|---|---|---|"]
@@ -132,7 +137,15 @@ def _backtest_md(r: dict[str, Any]) -> str:
         ci = "—" if not s.get("roi_ci95") else f"[{s['roi_ci95'][0]:+.1%}, {s['roi_ci95'][1]:+.1%}]"
         L.append(f"| {mk} | {thr} | {s['n_bets']} | {_pct(s['roi'])} | {ci} | {_pct(s.get('clv'))} |")
     L += ["", f"Variantes probadas: {r['n_variants_tested']} (umbrales anidados).", "",
-          f"**Estado del modelo:** `{r['model_status']}`", "", f"**Veredicto:** {r['verdict']}", ""]
+          f"**Estado del modelo:** `{r['model_status']}` (por mercado: "
+          + ", ".join(f"{k} `{v}`" for k, v in r.get("market_status", {}).items()) + ")", "",
+          f"**Veredicto:** {r['verdict']}", ""]
+    if "blend" in r:
+        w = r["blend"]["weights"]
+        L += ["---", "", f"# Mezcla modelo + apertura de bet365 (w 1X2 = {w['w_1x2']:.3f}, "
+              f"w O/U = {w['w_over_under_25']:.3f}; elegidos en validación con {w['n_validation']} partidos)", "",
+              "w = 1 es solo el modelo; w = 0 es solo la cuota de apertura sin margen.", ""]
+        L += _backtest_md({k: v for k, v in r["blend"].items() if k != "tuning"}).split("\n")[4:]
     return "\n".join(L)
 
 
@@ -143,21 +156,29 @@ def cmd_backtest(a: argparse.Namespace) -> int:
     from betintel.data import football_data
 
     df = football_data.load_many(a.csv)
-    cfg = backtest.BacktestConfig(xi=a.xi, refit_days=a.refit_days, min_train_matches=a.min_train,
+    cfg = backtest.BacktestConfig(xi=a.xi, l2=a.l2, refit_days=a.refit_days, min_train_matches=a.min_train,
                                   ev_thresholds=tuple(a.thresholds))
     until = pd.Timestamp(a.validation_until) if a.validation_until else None
-    res = backtest.run(df, cfg, xi_grid=a.xi_grid, validation_until=until)
+    res = backtest.run(df, cfg, xi_grid=a.xi_grid, validation_until=until, l2_grid=a.l2_grid, blend=a.blend)
     res["sources"] = {Path(p).name: football_data.sha256(p) for p in a.csv}
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     out.with_suffix(".md").write_text(_backtest_md(res), encoding="utf-8")
     print(f"Estado del modelo: {res['model_status']}. {res['verdict']}")
+    if "blend" in res:
+        print(f"Mezcla con apertura: {res['blend']['model_status']}. {res['blend']['verdict']}")
     print(f"Informe: {out} y {out.with_suffix('.md')}")
     if a.save_status:
         status = {"model": "dixon_coles", "status": res["model_status"], "verdict": res["verdict"],
-                  "period": res["period"], "xi": res["config"]["xi"], "main_reference": res["main_reference"],
+                  "market_status": res["market_status"],
+                  "period": res["period"], "xi": res["config"]["xi"], "l2": res["config"]["l2"],
+                  "main_reference": res["main_reference"],
                   "sources": sorted(res["sources"]), "created_at": datetime.now(ZoneInfo("UTC")).isoformat(timespec="seconds")}
+        if "blend" in res:
+            b = res["blend"]
+            status["blend"] = {"model": b["model"], "status": b["model_status"], "market_status": b["market_status"],
+                               "verdict": b["verdict"], "weights": b["weights"]}
         Path(a.save_status).write_text(json.dumps(status, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"Estado de validación guardado en {a.save_status}")
     return 0
@@ -216,6 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--csv", nargs="+", required=True)
     f.add_argument("--as-of", help="Fecha de corte (exclusiva), AAAA-MM-DD")
     f.add_argument("--xi", type=float, default=0.0, help="Decaimiento temporal por día (0.0 = el elegido en validación, ver config/model_validation.json)")
+    f.add_argument("--l2", type=float, default=0.0, help="Regularización de ataques y defensas")
     f.add_argument("--out", required=True)
     f.set_defaults(func=cmd_fit)
 
@@ -238,7 +260,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     bt = sub.add_parser("backtest", help="Validación walk-forward")
     bt.add_argument("--csv", nargs="+", required=True)
-    bt.add_argument("--xi", type=float, default=0.0019, help="xi fijo (si no se usa --xi-grid)")
+    bt.add_argument("--xi", type=float, default=0.0, help="xi fijo (si no se usa --xi-grid)")
+    bt.add_argument("--l2", type=float, default=0.0, help="l2 fijo (si no se usa --l2-grid)")
+    bt.add_argument("--l2-grid", type=float, nargs="+", help="Valores de l2 a elegir en validación")
+    bt.add_argument("--blend", action="store_true",
+                    help="Evaluar también la mezcla con la cuota de apertura (peso elegido en validación)")
     bt.add_argument("--xi-grid", type=float, nargs="+", help="Valores de xi a elegir en validación")
     bt.add_argument("--validation-until", help="Fin (exclusivo) del periodo de validación, AAAA-MM-DD")
     bt.add_argument("--save-status", help="Guardar el estado de validación (p. ej. config/model_validation.json)")

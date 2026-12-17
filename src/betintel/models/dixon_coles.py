@@ -193,6 +193,13 @@ def _neg_loglik(theta: FloatArray, hi: NDArray[np.int64], ai: NDArray[np.int64],
     return float(-(w * ll).sum())
 
 
+def l2_penalty(theta: FloatArray, n: int, l2: float) -> float:
+    """``l2/2 · (Σ ataque² + Σ defensa²)``; ventaja local y rho no se penalizan."""
+    if l2 == 0.0:
+        return 0.0
+    return float(0.5 * l2 * (theta[: 2 * n] ** 2).sum())
+
+
 def _hessian(f: Any, x: FloatArray, eps: float = 1e-4) -> FloatArray:
     n = x.size
     h = np.zeros((n, n))
@@ -221,6 +228,7 @@ def fit_dixon_coles(
     dates: Sequence[date],
     as_of: date,
     xi: float = 0.0019,
+    l2: float = 0.0,
     fit_rho: bool = True,
     estimate_uncertainty: bool = True,
     meta: dict[str, Any] | None = None,
@@ -229,7 +237,12 @@ def fit_dixon_coles(
 
     Solo usa partidos con fecha < ``as_of`` (si hay alguno igual o posterior, error).
     ``xi`` por defecto ≈ semivida de 1 año; se elegirá por validación temporal (Fase 4).
+    ``l2`` > 0 encoge ataques y defensas hacia 0 (la media de la liga) con la penalización
+    ``l2/2 · (Σ ataque² + Σ defensa²)``: estabiliza equipos con pocos partidos o que vuelven
+    tras descender. Se elige por validación, como ``xi``.
     """
+    if l2 < 0:
+        raise ValueError("l2 debe ser ≥ 0")
     if not (len(home_teams) == len(away_teams) == len(home_goals) == len(away_goals) == len(dates)):
         raise ValueError("Las columnas tienen longitudes distintas")
     if any(d >= as_of for d in dates):
@@ -249,7 +262,7 @@ def fit_dixon_coles(
         full = _free_to_full(free, n)
         if not fit_rho:
             full[-1] = 0.0
-        return _neg_loglik(full, hi, ai, hg, ag, w, n)
+        return _neg_loglik(full, hi, ai, hg, ag, w, n) + l2_penalty(full, n, l2)
 
     x0 = np.concatenate([np.zeros(n - 1), np.zeros(n), [0.25, 0.0]])
     bounds = [(None, None)] * (2 * n - 1) + [(None, None), RHO_BOUNDS if fit_rho else (0.0, 0.0)]
@@ -287,6 +300,7 @@ def fit_dixon_coles(
     info = {
         "as_of": as_of.isoformat(),
         "xi": xi,
+        "l2": l2,
         "n_matches": int(len(hg)),
         "effective_matches": float(w.sum()),
         "fit_rho": fit_rho,

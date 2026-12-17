@@ -65,6 +65,11 @@ def validation_for_model(meta: dict[str, Any], validation: dict[str, Any]) -> di
     if validation.get("status") != "beats_market":
         return validation
     problems: list[str] = []
+    if validation.get("model", "dixon_coles") != "dixon_coles":
+        problems.append(f"el veredicto es del modelo {validation.get('model')}, no de Dixon-Coles solo")
+    v_l2, m_l2 = float(validation.get("l2", 0.0)), float(meta.get("l2", 0.0))
+    if abs(v_l2 - m_l2) > 1e-12:
+        problems.append(f"l2 del modelo {m_l2} distinto del validado {v_l2}")
     v_xi, m_xi = validation.get("xi"), meta.get("xi")
     if v_xi is None or m_xi is None or abs(float(v_xi) - float(m_xi)) > 1e-12:
         problems.append(f"xi del modelo {m_xi} distinto del validado {v_xi}")

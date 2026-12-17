@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from betintel import backtest, synthetic
@@ -116,16 +117,59 @@ def test_simulations_include_bet_all_baseline_and_devig_clv(result) -> None:
     assert n_bets == sorted(n_bets, reverse=True)
 
 
-def test_xi_tuning_uses_only_validation_period(world) -> None:
+def test_tuning_uses_only_validation_period(world) -> None:
     cfg = backtest.BacktestConfig(min_train_matches=380, refit_days=28, n_boot=200)
     until = world["date"].iloc[760]
-    res = backtest.run(world, cfg, xi_grid=[0.0, 0.004], validation_until=until)
-    assert res["xi_tuning"]["chosen_xi"] in (0.0, 0.004)
-    assert res["config"]["xi"] == res["xi_tuning"]["chosen_xi"]
-    assert res["period"]["first"] >= until.date().isoformat()
-    assert res["n_variants_tested"] == 2 * 2 * len(cfg.ev_thresholds)
+    res = backtest.run(world, cfg, xi_grid=[0.0, 0.004], l2_grid=[0.0, 5.0], validation_until=until)
+    t = res["tuning"]
+    assert t["chosen_xi"] in (0.0, 0.004) and t["chosen_l2"] in (0.0, 5.0)
+    assert len(t["validation_log_loss"]) == 4
+    assert (res["config"]["xi"], res["config"]["l2"]) == (t["chosen_xi"], t["chosen_l2"])
+    assert t["validation_period"]["last"] < until.date().isoformat() <= res["period"]["first"]
+    assert res["n_variants_tested"] == 2 * 4 * len(cfg.ev_thresholds)
     with pytest.raises(ValueError):
         backtest.run(world, cfg, xi_grid=[0.0])
+
+
+def test_blend_is_tuned_in_validation_and_evaluated_on_test(world) -> None:
+    cfg = backtest.BacktestConfig(min_train_matches=380, refit_days=28, n_boot=200)
+    until = world["date"].iloc[760]
+    res = backtest.run(world, cfg, validation_until=until, blend=True)
+    b = res["blend"]
+    assert b["model"] == "dixon_coles+market_blend"
+    assert 0.0 <= b["weights"]["w_1x2"] <= 1.0 and 0.0 <= b["weights"]["w_over_under_25"] <= 1.0
+    assert b["weights"]["n_validation"] == res["tuning"]["n_validation"]
+    assert b["period"] == res["period"]
+    # En el mundo sintético el modelo conoce la estructura real, así que aporta algo a la apertura.
+    assert b["references"]["bet365_open"]["model_same_rows"]["log_loss"] <= \
+        res["references"]["bet365_open"]["model_same_rows"]["log_loss"] + 0.01
+    assert res["n_variants_tested"] == 2 * 2 * len(cfg.ev_thresholds)
+
+
+def test_block_bootstrap_hand_cases() -> None:
+    v = np.array([1.0, 1.0, -1.0, -1.0])
+    lo, hi = backtest.bootstrap_mean_ci(v, 400, 0, groups=np.array([1, 1, 2, 2]))
+    # Dos bloques con medias +1 y −1: el remuestreo solo puede dar −1, 0 o +1.
+    assert lo == pytest.approx(-1.0) and hi == pytest.approx(1.0)
+    assert backtest.bootstrap_mean_ci(np.array([0.5, 0.5]), 100, 0, groups=np.array([7, 9])) == (0.5, 0.5)
+    weeks = backtest.week_blocks(pd.Series(pd.to_datetime(["2024-01-01", "2024-01-07", "2024-01-08"])))
+    assert list(weeks) == [202401, 202401, 202402]
+
+
+def test_combined_status_requires_every_market() -> None:
+    assert backtest.combine_status(["beats_market", "beats_market"]) == "beats_market"
+    assert backtest.combine_status(["beats_market", "inconclusive"]) == "inconclusive"
+    assert backtest.combine_status(["beats_market", "worse_than_market"]) == "worse_than_market"
+    assert backtest.combine_status(["not_validated"]) == "not_validated"
+
+
+def test_same_rows_and_pinnacle_shin(result) -> None:
+    _, _, res = result
+    sr = res["same_rows"]
+    assert sr["n"] == res["references"]["pinnacle_close"]["n"]
+    assert "pinnacle_close_shin" in res["references"]
+    assert set(res["market_status"]) == {"1x2", "over_under_25"}
+    assert all("n_pinnacle_close" in s for s in res["by_season"])
 
 
 def test_promoted_team_uses_prior(world) -> None:
@@ -164,3 +208,27 @@ def test_cli_backtest(tmp_path) -> None:
     md = (tmp_path / "bt.md").read_text(encoding="utf-8")
     assert "SIMULADOS" in md and "Veredicto" in md and "Por temporada" in md
     assert json.loads(status.read_text(encoding="utf-8"))["status"] in {"worse_than_market", "inconclusive", "beats_market"}
+
+
+def test_cli_backtest_with_tuning_and_blend(tmp_path) -> None:
+    import json
+
+    from betintel.cli import main
+
+    params = synthetic.true_params()
+    hist = synthetic.add_market_odds(synthetic.simulate_history(params, seasons=3), params)
+    csv_path = tmp_path / "SYN.csv"
+    out = hist.assign(Date=hist["date"].dt.strftime("%d/%m/%Y"), Div="SYN", HomeTeam=hist["home"],
+                      AwayTeam=hist["away"], FTHG=hist["hg"], FTAG=hist["ag"])
+    keep = ["Div", "Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"] + [c for c in hist.columns if c.startswith(("B365", "PS"))]
+    out[keep].to_csv(csv_path, index=False)
+    until = hist["date"].iloc[760].date().isoformat()
+    status = tmp_path / "status.json"
+    rc = main(["backtest", "--csv", str(csv_path), "--refit-days", "28", "--l2-grid", "0", "5",
+               "--validation-until", until, "--blend", "--out", str(tmp_path / "bt.json"), "--save-status", str(status)])
+    assert rc == 0
+    md = (tmp_path / "bt.md").read_text(encoding="utf-8")
+    assert "Mezcla modelo + apertura" in md and "l2=" in md and "Mismas filas" in md
+    st = json.loads(status.read_text(encoding="utf-8"))
+    assert st["l2"] in (0.0, 5.0) and st["blend"]["model"] == "dixon_coles+market_blend"
+    assert set(st["market_status"]) == {"1x2", "over_under_25"}
