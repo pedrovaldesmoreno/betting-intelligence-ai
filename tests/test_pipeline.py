@@ -189,9 +189,24 @@ def test_real_analysis_is_gated_when_model_not_validated(synthetic_world, tmp_pa
 def test_real_analysis_not_gated_when_model_beats_market(synthetic_world, tmp_path, monkeypatch) -> None:
     import betintel.pipeline as pl
 
-    monkeypatch.setattr(pl, "model_validation_status", lambda: {"status": "beats_market", "verdict": "ok"})
+    monkeypatch.setattr(pl, "model_validation_status", lambda: {"status": "beats_market", "verdict": "ok",
+                                                               "xi": 0.0019, "sources": ["sintético"]})
     fx, od = _as_real(synthetic_world, tmp_path)
     rep = _run_real(synthetic_world, fx, od).to_json_dict()
     assert rep["candidates"]
     assert all("bet365 (introducida manualmente)" == next(s for s in rep["selections"]
                if s["selection_id"] == c["selection_ids"][0])["odds_source"] for c in rep["candidates"])
+
+
+def test_validation_only_applies_to_the_validated_model() -> None:
+    from betintel.pipeline import validation_for_model
+
+    ok = {"status": "beats_market", "verdict": "ok", "xi": 0.0, "sources": ["SP1_2324.csv", "SP1_2425.csv"]}
+    assert validation_for_model({"xi": 0.0, "sources": ["SP1_2425.csv"]}, ok)["status"] == "beats_market"
+    other_xi = validation_for_model({"xi": 0.0019, "sources": ["SP1_2425.csv"]}, ok)
+    assert other_xi["status"] == "not_validated" and "xi" in other_xi["verdict"]
+    other_src = validation_for_model({"xi": 0.0, "sources": ["E0_2425.csv"]}, ok)
+    assert other_src["status"] == "not_validated"
+    assert validation_for_model({"xi": 0.0, "sources": []}, ok)["status"] == "not_validated"
+    bad = {"status": "worse_than_market", "verdict": "x"}
+    assert validation_for_model({"xi": 0.0, "sources": ["SP1_2425.csv"]}, bad) is bad

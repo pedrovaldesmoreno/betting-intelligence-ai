@@ -59,5 +59,5 @@ python -m betintel --help          # download, fit, analyze, validate, devig, de
 
 ## Fase actual
 
-Fases 1 (arquitectura) y 2 (MVP cuantitativo) completadas. Uso: `docs/08-uso.md`.
+Fases 1, 2 y 4 (backtesting) completadas. Uso: `docs/08-uso.md`. Veredicto: el modelo no supera al mercado (`docs/10-cierre-fase-4.md`).
 Siguiente: Fase 3 (datos actuales). Plan y criterios en `docs/06-plan-por-fases.md`.

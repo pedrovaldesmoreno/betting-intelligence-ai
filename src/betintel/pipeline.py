@@ -57,6 +57,26 @@ def model_validation_status(path: Path = VALIDATION_PATH) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def validation_for_model(meta: dict[str, Any], validation: dict[str, Any]) -> dict[str, Any]:
+    """El veredicto solo vale para el modelo validado: mismo ``xi`` y fuentes incluidas en las del backtest.
+
+    Si el modelo cargado no coincide, su estado es ``not_validated`` (nunca se hereda un veredicto ajeno).
+    """
+    if validation.get("status") != "beats_market":
+        return validation
+    problems: list[str] = []
+    v_xi, m_xi = validation.get("xi"), meta.get("xi")
+    if v_xi is None or m_xi is None or abs(float(v_xi) - float(m_xi)) > 1e-12:
+        problems.append(f"xi del modelo {m_xi} distinto del validado {v_xi}")
+    v_src, m_src = set(validation.get("sources", [])), set(meta.get("sources", []))
+    if not m_src or not m_src <= v_src:
+        problems.append(f"fuentes del modelo {sorted(m_src)} no incluidas en las validadas {sorted(v_src)}")
+    if not problems:
+        return validation
+    return {**validation, "status": "not_validated",
+            "verdict": "El modelo cargado no es el validado: " + "; ".join(problems) + "."}
+
+
 def date_window(req: AnalysisRequest, now: datetime) -> tuple[date, date]:
     tz = ZoneInfo(req.date_range.timezone)
     today = now.astimezone(tz).date()
@@ -266,7 +286,7 @@ def analyze(
                                f"{engine.MAX_EVALUATED} combinaciones.")
     passing = [e for e in ranked if e.passes][: request.max_candidates]
 
-    validation = model_validation_status()
+    validation = validation_for_model(model.meta, model_validation_status())
     gated = request.data_origin == "real" and validation.get("status") != "beats_market"
     if gated:
         limitations.insert(0, f"Modelo no validado frente al mercado (estado: {validation.get('status')}). "
