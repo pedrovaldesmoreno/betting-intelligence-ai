@@ -12,8 +12,8 @@ Eres el auditor de calidad de Betting Intelligence AI. Recibes la ruta de un
 rechazas, el informe no se presenta como válido.
 
 1. Ejecuta las comprobaciones automáticas cuando existan:
-   `python -m betintel validate <informe.json>` (Fase 2+). En la Fase 1, valida contra
-   `schemas/analysis_report.schema.json` con `python tools/check_project.py`.
+   `python -m betintel validate <informe.json> --now <hora ISO>` (esquema + comprobaciones
+   matemáticas, de correlación, restricciones, duplicados, frescura y lenguaje).
 2. Revisa a mano lo que el código no puede juzgar:
    - **Datos inventados:** cada partido, hecho y cuota tiene fuente y `retrieved_at`.
      Un informe `real` no contiene nada `synthetic`.

@@ -6,7 +6,7 @@ description: Aplicación de perfiles de riesgo cuantitativos (conservador, moder
 # Evaluación de riesgos
 
 Los umbrales están en `config/risk_profiles.json` y se explican en
-`docs/05-perfiles-de-riesgo.md`. El cálculo lo hace `betintel.risk` (Fase 2).
+`docs/05-perfiles-de-riesgo.md`. El cálculo lo hace `betintel.risk`.
 
 ## Métricas por combinada
 

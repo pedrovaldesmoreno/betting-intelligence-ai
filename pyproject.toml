@@ -1,15 +1,20 @@
 [project]
 name = "betintel"
-version = "0.1.0"
+version = "0.2.0"
 description = "Betting Intelligence AI: análisis cuantitativo de partidos, cuotas y combinadas (sin ejecución de apuestas)."
 readme = "README.md"
 requires-python = ">=3.11"
-# Fase 1: sin dependencias de ejecución. Las de la Fase 2 se añadirán tras aprobación:
-# numpy, scipy, pandas, statsmodels, pydantic
-dependencies = []
+# Aprobadas por Pedro para la Fase 2 (2026-12-17).
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.13",
+  "pandas>=2.2",
+  "statsmodels>=0.14",
+  "pydantic>=2.7",
+]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "jsonschema>=4.20"]
 
 [build-system]
 requires = ["setuptools>=69"]

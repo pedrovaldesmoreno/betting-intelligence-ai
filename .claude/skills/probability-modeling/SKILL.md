@@ -5,7 +5,7 @@ description: Elección, ajuste e interpretación de modelos probabilísticos dep
 
 # Modelización de probabilidades
 
-Las probabilidades las calcula `betintel.models` (Fase 2). Esta Skill define **qué**
+Las probabilidades las calcula `betintel.models` (`dixon_coles.py`, `markets.py`). Esta Skill define **qué**
 modelo usar, **cómo** obtener cada mercado y **cómo** tratar la correlación.
 
 ## Qué modelo por mercado (fútbol)

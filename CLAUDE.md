@@ -43,6 +43,8 @@ Sistema local de análisis cuantitativo de partidos, cuotas y apuestas combinada
 ```bash
 python tools/check_project.py      # coherencia de agentes, Skills, esquemas y config
 python -m pytest -q                # tests
+python -m betintel demo            # demostración con datos sintéticos
+python -m betintel --help          # download, fit, analyze, validate, devig, demo
 ```
 
 ## Convenciones de código
@@ -57,5 +59,5 @@ python -m pytest -q                # tests
 
 ## Fase actual
 
-Fase 1 (arquitectura) completada. Siguiente: Fase 2 (MVP cuantitativo). Plan y
-criterios de aceptación en `docs/06-plan-por-fases.md`.
+Fases 1 (arquitectura) y 2 (MVP cuantitativo) completadas. Uso: `docs/08-uso.md`.
+Siguiente: Fase 3 (datos actuales). Plan y criterios en `docs/06-plan-por-fases.md`.

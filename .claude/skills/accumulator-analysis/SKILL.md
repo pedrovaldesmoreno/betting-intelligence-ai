@@ -26,13 +26,17 @@ Eres el Orchestrator. Coordinas; **no calculas a mano** ningún número. Lee ant
    - Avisa si la cuota objetivo es incompatible con el perfil: p. ej. con
      `min_joint_prob=0.20`, una cuota justa superior a 5 es inalcanzable incluso con
      EV 0 (cuota·p ≥ 1 ⇒ p ≥ 1/cuota).
-2. **Partidos.** `python -m betintel fixtures --request <req.json>` *(Fase 3)*. En
-   Fase 2, partidos y cuotas vienen de ficheros CSV/JSON indicados por Pedro.
+2. **Partidos.** Hasta la Fase 3 (APIs), el calendario es un CSV `fixtures.csv`
+   (`event_id,competition,home,away,kickoff,data_origin`) que prepara Pedro o tú con
+   fuentes verificables. Los nombres de equipo deben coincidir con los del modelo
+   (los de football-data.co.uk).
 3. **Contexto.** Delega en el subagente `sports-data-researcher` con la lista de
    partidos. No le pases cuotas.
 4. **Cuotas.** Sigue la Skill `odds-and-value`: cuotas de bet365 solo manuales;
    referencia de Pinnacle si está configurada. Rechaza cuotas sin hora.
-5. **Modelo y motor.** `python -m betintel analyze --request <req.json> --odds <odds.csv> --context <ctx.json> --out reports/<id>.json` *(Fase 2)*.
+5. **Modelo y motor.** Si no hay modelo reciente: `python -m betintel fit --csv data/raw/<liga>_<temporada>.csv … --out models/<liga>.json`.
+   Después: `python -m betintel analyze --request <req.json> --model models/<liga>.json --fixtures <fixtures.csv> --odds <odds.csv> [--context <ctx.json>] --out reports/<id>.json`
+   (genera también `reports/<id>.md`).
    Usa las Skills `probability-modeling` y `risk-assessment` solo para interpretar.
 6. **Auditoría.** Delega en `qa-auditor` con la ruta del informe. Si rechaza, corrige la
    causa (datos, parámetros) y repite una vez; si vuelve a rechazar, presenta resultado

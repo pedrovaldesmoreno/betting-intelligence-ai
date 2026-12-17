@@ -1,8 +1,8 @@
 """Betting Intelligence AI — núcleo determinista.
 
-Fase 1: solo el paquete. Los módulos (domain, odds, models, engine, risk, qa, data,
-backtest, report, cli) se implementan a partir de la Fase 2; ver
-docs/03-arquitectura.md §4.
+Módulos: domain, odds, models (dixon_coles, markets), engine, risk, qa, schema,
+data (football_data, inputs), pipeline, report, synthetic y cli. ``backtest`` llega en la
+Fase 4. Ver docs/03-arquitectura.md §4.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

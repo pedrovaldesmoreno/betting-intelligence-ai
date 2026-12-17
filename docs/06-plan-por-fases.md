@@ -16,28 +16,25 @@ Criterios de aceptación:
 - [x] El ejemplo sintético valida contra los esquemas y está etiquetado `synthetic`.
 - [x] Ninguna dependencia instalada.
 
-## Fase 2 — MVP cuantitativo (datos históricos)
+## Fase 2 — MVP cuantitativo (datos históricos) ✅
 
-Dependencias a aprobar: numpy, scipy, pandas, statsmodels, pydantic, pytest.
-
-Alcance: `betintel.domain`, `odds`, `models` (Poisson + Dixon-Coles), `engine`, `risk`,
-`qa` básico, `report`, `cli`; lector de CSV de football-data.co.uk; entrada manual de
-cuotas en CSV/JSON.
+Dependencias aprobadas e instaladas: numpy, scipy, pandas, statsmodels, pydantic (+ pytest,
+jsonschema para tests). Python 3.12.
 
 Criterios de aceptación:
-- Des-margenado: los métodos devuelven probabilidades que suman 1 (±1e-9) y coinciden
-  con casos calculados a mano.
-- Matriz de marcadores: suma ≥ 0,999 con truncado a 10 goles; P(1)+P(X)+P(2)=1;
-  P(Over 2,5)+P(Under 2,5)=1; doble oportunidad = suma de sus resultados.
-- Dixon-Coles con ρ=0 reproduce Poisson independiente; parámetros comparados con
-  penaltyblog en un entorno aislado (diferencia < 1e-3 en el mismo conjunto).
-- Mismo partido: P(Local ∧ Over 2,5) calculada por matriz ≠ producto, y test que lo verifica.
-- Hándicap asiático: pago esperado correcto en líneas enteras, medias y de cuarto.
-- Motor: con datos sintéticos, respeta nº de selecciones, nº de partidos, cuota mín/máx,
-  mercados permitidos y perfil; devuelve `[]` con motivo cuando nada pasa.
-- `python -m betintel analyze --input examples/synthetic/…` produce un informe que valida
-  contra `analysis_report.schema.json`.
-- Cobertura de tests ≥ 85 % en `odds`, `models`, `engine`, `risk`.
+- [x] Des-margenado: suma 1 (±1e-9) y casos a mano (`test_odds_math.py`, `test_odds_core.py`).
+- [x] Matriz de marcadores: masa ≥ 0,999 (truncado a 15 goles); 1X2 suma 1; Más/Menos
+      complementarios; doble oportunidad = suma de resultados (`test_markets.py`).
+- [x] Dixon-Coles con ρ=0 coincide con un GLM de Poisson de statsmodels (error relativo
+      < 1e-3) y recupera parámetros simulados. *Cambio respecto al plan:* el contraste con
+      penaltyblog queda pendiente porque no está aprobado instalarlo; el GLM de statsmodels
+      es una referencia independiente equivalente para ρ=0.
+- [x] Mismo partido: P(Local ∧ Más 2,5) por matriz ≠ producto (test).
+- [x] Hándicap asiático: retorno esperado correcto en líneas enteras, medias y de cuarto.
+- [x] Motor: respeta nº de selecciones y partidos, cuota mín/máx, mercados y perfil;
+      coincide con fuerza bruta; devuelve `[]` con motivo.
+- [x] `python -m betintel analyze` produce un informe que valida contra el esquema y pasa QA.
+- [x] Cobertura ≥ 85 % en `odds` (88 %), `models` (95–99 %), `engine` (98 %), `risk` (100 %).
 
 ## Fase 3 — Datos actuales
 

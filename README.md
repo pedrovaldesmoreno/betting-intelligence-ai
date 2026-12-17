@@ -5,8 +5,9 @@ combinadas con modelos estadísticos verificables. **No ejecuta apuestas**, no i
 sesión en casas de apuestas y no promete resultados: estima probabilidades, las compara
 con las cuotas y explica la incertidumbre.
 
-> Estado: **Fase 1 completada** (investigación y arquitectura). Aún no hay modelos ni
-> datos reales: ver el plan en [docs/06-plan-por-fases.md](docs/06-plan-por-fases.md).
+> Estado: **Fases 1 y 2 completadas** (arquitectura y MVP cuantitativo con Dixon-Coles,
+> motor de combinadas, riesgo, QA y CLI). Guía de uso: [docs/08-uso.md](docs/08-uso.md).
+> Plan: [docs/06-plan-por-fases.md](docs/06-plan-por-fases.md).
 
 ## Estructura
 
@@ -21,7 +22,7 @@ con las cuotas y explica la incertidumbre.
 ├── schemas/                    Contratos JSON Schema: petición, selección, combinada, informe
 ├── config/                     Perfiles de riesgo cuantitativos y catálogo de mercados
 ├── examples/synthetic/         Petición e informe de ejemplo (DATOS SINTÉTICOS)
-├── src/betintel/               Núcleo determinista (se implementa desde la Fase 2)
+├── src/betintel/               Núcleo determinista: modelos, cuotas, motor, riesgo, QA, CLI
 ├── tools/                      Verificador de coherencia y generador del ejemplo
 └── tests/                      Tests (pytest)
 ```
@@ -37,19 +38,22 @@ con las cuotas y explica la incertidumbre.
 | `risk-assessment` | risk-assessment | Perfiles, sensibilidad, stake y límites |
 | `model-validation` | historical-backtesting, model-validation | Protocolo de backtesting y métricas |
 
-## Primeros pasos (Windows, PowerShell)
+## Primeros pasos
 
-```powershell
-cd ruta\a\betting-intelligence-ai
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install pytest          # única dependencia de la Fase 1 (solo tests)
-python tools\check_project.py         # coherencia: 0 errores esperados
+Requiere Python ≥ 3.11.
+
+```bash
+# macOS / Linux
+python3 -m venv .venv && source .venv/bin/activate
+# Windows (PowerShell): python -m venv .venv ; .\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
+python tools/check_project.py         # coherencia: 0 errores esperados
 python -m pytest                      # tests
+python -m betintel demo --risk high   # demostración con datos sintéticos
 ```
 
-Luego abre la carpeta en VS Code y ejecuta `claude`. Escribe `/agents` para ver los
-subagentes y `/accumulator-analysis` para el flujo (operativo a partir de la Fase 2).
+Luego abre la carpeta en VS Code y ejecuta `claude`. `/agents` muestra los subagentes y
+`/accumulator-analysis` lanza el flujo completo.
 
 ## Aviso
 

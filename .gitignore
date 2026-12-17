@@ -13,3 +13,4 @@ data/cache/
 reports/
 *.duckdb
 .claude/settings.local.json
+models/

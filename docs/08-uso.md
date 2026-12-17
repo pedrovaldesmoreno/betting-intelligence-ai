@@ -1,0 +1,75 @@
+# 08 · Uso (Fase 2)
+
+Todos los comandos desde la carpeta del proyecto con el entorno activado
+(`source .venv/bin/activate` en Mac; `.\.venv\Scripts\Activate.ps1` en Windows).
+
+## 1. Demostración con datos sintéticos
+
+```bash
+python -m betintel demo --risk high          # o conservative / moderate
+```
+
+Genera `reports/demo/report.json` y `report.md`. Todo está marcado como sintético.
+
+## 2. Datos históricos reales (football-data.co.uk)
+
+```bash
+python -m betintel download --division SP1 --seasons 2324 2425 2526
+python -m betintel fit --csv data/raw/SP1_2324.csv data/raw/SP1_2425.csv data/raw/SP1_2526.csv \
+                       --out models/SP1.json
+```
+
+Códigos de liga habituales: `SP1` LaLiga, `SP2` Segunda, `E0` Premier League, `I1`
+Serie A, `D1` Bundesliga, `F1` Ligue 1. `--as-of AAAA-MM-DD` fija la fecha de corte
+(solo se usan partidos anteriores).
+
+## 3. Preparar un análisis real
+
+1. **Petición** (`req.json`), según `schemas/analysis_request.schema.json`:
+
+```json
+{
+  "sport": "football",
+  "competitions": ["LaLiga"],
+  "date_range": {"preset": "tomorrow", "timezone": "Europe/Madrid"},
+  "n_selections": 3,
+  "odds": {"min": 3.0, "max": 6.0, "target": 4.5},
+  "risk_profile": "moderate",
+  "markets_allowed": ["match_result", "double_chance", "total_goals", "btts"],
+  "budget": {"bankroll": 500, "max_stake_per_bet": 10, "max_loss_per_day": 20},
+  "data_origin": "real"
+}
+```
+
+2. **Calendario** (`fixtures.csv`). Los nombres de los equipos deben ser los de
+   football-data.co.uk (los que aparecen en el modelo):
+
+```csv
+event_id,competition,home,away,kickoff,data_origin
+SP1-20261219-BET-GIR,LaLiga,Betis,Girona,2026-12-19T21:00:00+01:00,real
+```
+
+3. **Cuotas de bet365** (`odds.csv`), copiadas por ti con la hora a la que las ves.
+   Formato completo en `.claude/skills/odds-and-value/references/manual-odds-format.md`.
+
+4. **Contexto** opcional (`ctx.json`): la salida del subagente `sports-data-researcher`.
+   Cada hueco crítico amplía 3 puntos el intervalo de probabilidad (máximo 10).
+
+## 4. Ejecutar y auditar
+
+```bash
+python -m betintel analyze --request req.json --model models/SP1.json \
+       --fixtures fixtures.csv --odds odds.csv --context ctx.json --out reports/2026-12-19.json
+python -m betintel validate reports/2026-12-19.json --now 2026-12-19T12:00:00+01:00
+```
+
+O, desde Claude Code: `/accumulator-analysis mañana 3 selecciones cuota 4.5 moderado`.
+
+## 5. Cómo leer el resultado
+
+- **Resultado vacío** es frecuente y correcto: con la incertidumbre real del modelo, pocas
+  selecciones superan los umbrales. El informe explica por qué.
+- `model_prob_low/high`: intervalo del 90 % por incertidumbre de parámetros (más
+  huecos de contexto). Los perfiles usan la cota inferior.
+- `expected_value` es bajo los supuestos del modelo; `expected_value_low` con cotas
+  inferiores. Ninguno es una ganancia esperada real.
