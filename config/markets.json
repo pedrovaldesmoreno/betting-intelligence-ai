@@ -1,0 +1,90 @@
+{
+  "_doc": "Catálogo de mercados. model=score_matrix: probabilidad derivable de la matriz de marcadores (correlación del mismo partido calculable). same_match_bet365: compatibilidad en 'Crear apuesta' de bet365; 'unknown' = no verificado, exige confirmación manual. historic_odds_columns: columnas de football-data.co.uk.",
+  "version": "0.1.0",
+  "sports": {
+    "football": {
+      "markets": {
+        "match_result": {
+          "label_es": "Ganador del partido (1X2)",
+          "picks": ["home", "draw", "away"],
+          "line": false,
+          "model": "score_matrix",
+          "settlement": "binary",
+          "mvp_status": "enabled",
+          "same_match_bet365": "unknown",
+          "historic_odds_columns": {"bet365_open": ["B365H", "B365D", "B365A"], "bet365_close": ["B365CH", "B365CD", "B365CA"]}
+        },
+        "double_chance": {
+          "label_es": "Doble oportunidad",
+          "picks": ["1X", "12", "X2"],
+          "line": false,
+          "model": "score_matrix",
+          "settlement": "binary",
+          "mvp_status": "enabled",
+          "same_match_bet365": "unknown",
+          "historic_odds_columns": {}
+        },
+        "total_goals": {
+          "label_es": "Más/menos goles",
+          "picks": ["over", "under"],
+          "line": true,
+          "model": "score_matrix",
+          "settlement": "binary_or_partial_for_quarter_lines",
+          "mvp_status": "enabled",
+          "same_match_bet365": "unknown",
+          "historic_odds_columns": {"bet365_open": ["B365>2.5", "B365<2.5"], "bet365_close": ["B365C>2.5", "B365C<2.5"]}
+        },
+        "btts": {
+          "label_es": "Ambos equipos marcan",
+          "picks": ["yes", "no"],
+          "line": false,
+          "model": "score_matrix",
+          "settlement": "binary",
+          "mvp_status": "enabled",
+          "same_match_bet365": "unknown",
+          "historic_odds_columns": {}
+        },
+        "asian_handicap": {
+          "label_es": "Hándicap asiático",
+          "picks": ["home", "away"],
+          "line": true,
+          "model": "score_matrix",
+          "settlement": "partial_asian",
+          "mvp_status": "enabled",
+          "same_match_bet365": "unknown",
+          "historic_odds_columns": {"bet365_open": ["B365AHH", "B365AHA"], "line": ["AHh"], "bet365_close": ["B365CAHH", "B365CAHA"]}
+        },
+        "team_total_goals": {
+          "label_es": "Goles de equipo",
+          "picks": ["home_over", "home_under", "away_over", "away_under"],
+          "line": true,
+          "model": "score_matrix",
+          "settlement": "binary_or_partial_for_quarter_lines",
+          "mvp_status": "enabled",
+          "same_match_bet365": "unknown",
+          "historic_odds_columns": {}
+        },
+        "corners_total": {
+          "label_es": "Córners (total)",
+          "picks": ["over", "under"],
+          "line": true,
+          "model": "none_yet",
+          "settlement": "binary",
+          "mvp_status": "disabled_until_validated_model",
+          "same_match_bet365": "unknown",
+          "historic_stats_columns": ["HC", "AC"]
+        },
+        "cards_total": {
+          "label_es": "Tarjetas (total)",
+          "picks": ["over", "under"],
+          "line": true,
+          "model": "none_yet",
+          "settlement": "binary",
+          "mvp_status": "disabled_until_validated_model",
+          "same_match_bet365": "unknown",
+          "historic_stats_columns": ["HY", "AY", "HR", "AR", "HBP", "ABP"]
+        }
+      }
+    }
+  }
+}

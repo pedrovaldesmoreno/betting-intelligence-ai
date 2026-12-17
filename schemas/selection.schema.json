@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "selection.schema.json",
+  "title": "Selection",
+  "description": "Una selección individual analizada. Todos los números proceden del núcleo determinista.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "selection_id", "event_id", "sport", "competition", "match", "kickoff",
+    "market", "pick", "odds", "odds_source", "odds_retrieved_at",
+    "implied_prob", "fair_implied_prob", "model_prob", "model_prob_low", "model_prob_high",
+    "edge", "edge_low", "justification", "risks", "data_origin"
+  ],
+  "properties": {
+    "selection_id": {"type": "string"},
+    "event_id": {"type": "string"},
+    "sport": {"type": "string"},
+    "competition": {"type": "string"},
+    "match": {
+      "type": "object", "additionalProperties": false, "required": ["home", "away"],
+      "properties": {"home": {"type": "string"}, "away": {"type": "string"}}
+    },
+    "kickoff": {"type": "string", "format": "date-time"},
+    "market": {"type": "string", "description": "Clave de config/markets.json"},
+    "line": {"type": ["number", "null"], "description": "Línea de goles/hándicap si aplica"},
+    "pick": {"type": "string", "description": "Ej.: home, draw, away, over, under, yes, no, 1X"},
+    "odds": {"type": "number", "exclusiveMinimum": 1},
+    "odds_source": {"type": "string", "description": "Ej.: bet365 (manual), pinnacle (the-odds-api), synthetic"},
+    "odds_retrieved_at": {"type": "string", "format": "date-time"},
+    "odds_age_minutes": {"type": "number", "minimum": 0},
+    "implied_prob": {"type": "number", "minimum": 0, "maximum": 1, "description": "1/cuota, con margen"},
+    "fair_implied_prob": {"type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "Implícita sin margen; null si no hay mercado completo"},
+    "devig_method": {"type": ["string", "null"], "enum": ["multiplicative", "power", "shin", null]},
+    "model_prob": {"type": "number", "minimum": 0, "maximum": 1},
+    "model_prob_low": {"type": "number", "minimum": 0, "maximum": 1},
+    "model_prob_high": {"type": "number", "minimum": 0, "maximum": 1},
+    "model_name": {"type": "string"},
+    "edge": {"type": "number", "description": "model_prob * odds - 1 (EV por unidad apostada)"},
+    "edge_low": {"type": "number", "description": "model_prob_low * odds - 1"},
+    "justification": {"type": "string"},
+    "risks": {"type": "array", "items": {"type": "string"}},
+    "context_refs": {"type": "array", "items": {"type": "string"}, "description": "IDs de hechos del researcher"},
+    "data_origin": {"type": "string", "enum": ["real", "synthetic"]}
+  }
+}

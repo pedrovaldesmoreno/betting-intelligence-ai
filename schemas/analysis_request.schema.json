@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "analysis_request.schema.json",
+  "title": "AnalysisRequest",
+  "description": "Parámetros de un análisis introducidos por el usuario.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sport", "date_range", "n_selections", "odds", "risk_profile", "markets_allowed", "data_origin"],
+  "properties": {
+    "sport": {"type": "string", "enum": ["football"], "description": "Solo fútbol en el MVP; el registro de deportes admitirá más."},
+    "competitions": {"type": "array", "items": {"type": "string"}, "description": "Vacío = todas las disponibles."},
+    "date_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset"],
+      "properties": {
+        "preset": {"type": "string", "enum": ["today", "tomorrow", "next_days", "custom"]},
+        "days": {"type": "integer", "minimum": 1, "maximum": 7},
+        "start": {"type": "string", "format": "date"},
+        "end": {"type": "string", "format": "date"},
+        "timezone": {"type": "string", "default": "Europe/Madrid"}
+      }
+    },
+    "n_selections": {"type": "integer", "minimum": 2, "maximum": 10},
+    "n_matches": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {"type": "integer", "minimum": 1, "maximum": 10},
+        "max": {"type": "integer", "minimum": 1, "maximum": 10}
+      }
+    },
+    "odds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max"],
+      "properties": {
+        "min": {"type": "number", "exclusiveMinimum": 1},
+        "max": {"type": "number", "exclusiveMinimum": 1},
+        "target": {"type": "number", "exclusiveMinimum": 1}
+      }
+    },
+    "risk_profile": {"type": "string", "enum": ["conservative", "moderate", "high", "custom"]},
+    "custom_risk": {"type": "object", "description": "Solo con risk_profile=custom; mismas claves que config/risk_profiles.json."},
+    "markets_allowed": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Claves de config/markets.json."},
+    "markets_excluded": {"type": "array", "items": {"type": "string"}},
+    "allow_same_match": {"type": "boolean", "default": false},
+    "max_candidates": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bankroll": {"type": "number", "minimum": 0},
+        "max_stake_per_bet": {"type": "number", "minimum": 0},
+        "max_loss_per_day": {"type": "number", "minimum": 0},
+        "max_loss_per_month": {"type": "number", "minimum": 0},
+        "currency": {"type": "string", "default": "EUR"}
+      }
+    },
+    "data_origin": {"type": "string", "enum": ["real", "synthetic"]}
+  }
+}

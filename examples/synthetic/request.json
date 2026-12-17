@@ -1,0 +1,33 @@
+{
+  "sport": "football",
+  "competitions": [
+    "Liga Sintética"
+  ],
+  "date_range": {
+    "preset": "tomorrow",
+    "timezone": "Europe/Madrid"
+  },
+  "n_selections": 2,
+  "n_matches": {
+    "min": 2,
+    "max": 2
+  },
+  "odds": {
+    "min": 2.5,
+    "max": 4.5,
+    "target": 3.5
+  },
+  "risk_profile": "moderate",
+  "markets_allowed": [
+    "match_result",
+    "total_goals"
+  ],
+  "allow_same_match": false,
+  "max_candidates": 5,
+  "budget": {
+    "bankroll": 500,
+    "max_stake_per_bet": 10,
+    "currency": "EUR"
+  },
+  "data_origin": "synthetic"
+}

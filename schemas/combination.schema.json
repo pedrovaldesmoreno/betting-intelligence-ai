@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "combination.schema.json",
+  "title": "Combination",
+  "description": "Combinada candidata evaluada.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "combination_id", "selection_ids", "n_matches", "total_odds", "total_odds_method",
+    "joint_prob", "joint_prob_low", "joint_prob_method", "expected_value", "expected_value_low",
+    "fail_prob", "sensitivity", "correlation_notes", "risk_factors", "rationale", "passes_profile"
+  ],
+  "properties": {
+    "combination_id": {"type": "string"},
+    "selection_ids": {"type": "array", "minItems": 2, "maxItems": 10, "items": {"type": "string"}, "uniqueItems": true},
+    "n_matches": {"type": "integer", "minimum": 1},
+    "total_odds": {"type": "number", "exclusiveMinimum": 1},
+    "total_odds_method": {"type": "string", "enum": ["product_independent_matches", "bookmaker_same_match_price", "mixed"]},
+    "joint_prob": {"type": "number", "minimum": 0, "maximum": 1},
+    "joint_prob_low": {"type": "number", "minimum": 0, "maximum": 1},
+    "joint_prob_method": {"type": "string", "enum": ["product_independent", "score_matrix_joint", "mixed"]},
+    "fail_prob": {"type": "number", "minimum": 0, "maximum": 1},
+    "expected_value": {"type": "number", "description": "joint_prob * total_odds - 1"},
+    "expected_value_low": {"type": "number"},
+    "sensitivity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ev_if_probs_minus_2pts", "breakeven_prob_shrink"],
+      "properties": {
+        "ev_if_probs_minus_2pts": {"type": "number", "description": "EV si cada probabilidad baja 2 puntos absolutos"},
+        "breakeven_prob_shrink": {"type": "number", "description": "Reducción relativa uniforme de las probabilidades que lleva el EV a 0"}
+      }
+    },
+    "uncertainty_level": {"type": "string", "enum": ["low", "medium", "high"]},
+    "correlation_notes": {"type": "array", "items": {"type": "string"}},
+    "risk_factors": {"type": "array", "items": {"type": "string"}},
+    "rationale": {"type": "string"},
+    "suggested_stake": {"type": ["number", "null"], "minimum": 0},
+    "passes_profile": {"type": "boolean"},
+    "rejection_reasons": {"type": "array", "items": {"type": "string"}}
+  }
+}

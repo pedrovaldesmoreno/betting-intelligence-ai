@@ -1,0 +1,250 @@
+{
+  "report_id": "synthetic-demo-001",
+  "created_at": "2026-12-18T10:10:00+01:00",
+  "data_origin": "synthetic",
+  "request": {
+    "sport": "football",
+    "competitions": [
+      "Liga Sintética"
+    ],
+    "date_range": {
+      "preset": "tomorrow",
+      "timezone": "Europe/Madrid"
+    },
+    "n_selections": 2,
+    "n_matches": {
+      "min": 2,
+      "max": 2
+    },
+    "odds": {
+      "min": 2.5,
+      "max": 4.5,
+      "target": 3.5
+    },
+    "risk_profile": "moderate",
+    "markets_allowed": [
+      "match_result",
+      "total_goals"
+    ],
+    "allow_same_match": false,
+    "max_candidates": 5,
+    "budget": {
+      "bankroll": 500,
+      "max_stake_per_bet": 10,
+      "currency": "EUR"
+    },
+    "data_origin": "synthetic"
+  },
+  "summary": {
+    "date": "2026-12-18",
+    "sport": "football",
+    "competitions": [
+      "Liga Sintética"
+    ],
+    "matches_analyzed": 2,
+    "selections_evaluated": 3,
+    "target_odds": 3.5,
+    "risk_profile": "moderate"
+  },
+  "selections": [
+    {
+      "selection_id": "S1",
+      "event_id": "SYN-001",
+      "sport": "football",
+      "competition": "Liga Sintética",
+      "match": {
+        "home": "Equipo Sintético A",
+        "away": "Equipo Sintético B"
+      },
+      "kickoff": "2026-12-18T21:00:00+01:00",
+      "market": "match_result",
+      "line": null,
+      "pick": "home",
+      "odds": 2.1,
+      "odds_source": "synthetic-book (DATO SINTÉTICO)",
+      "odds_retrieved_at": "2026-12-18T10:05:00+01:00",
+      "implied_prob": 0.47619,
+      "fair_implied_prob": 0.454343,
+      "devig_method": "multiplicative",
+      "model_prob": 0.5,
+      "model_prob_low": 0.47,
+      "model_prob_high": 0.53,
+      "model_name": "synthetic-fixed-probabilities",
+      "edge": 0.05,
+      "edge_low": -0.013,
+      "justification": "Probabilidad fijada a mano para la demostración (sintético).",
+      "risks": [
+        "Dato sintético: no representa ningún partido real"
+      ],
+      "data_origin": "synthetic"
+    },
+    {
+      "selection_id": "S2",
+      "event_id": "SYN-002",
+      "sport": "football",
+      "competition": "Liga Sintética",
+      "match": {
+        "home": "Equipo Sintético C",
+        "away": "Equipo Sintético D"
+      },
+      "kickoff": "2026-12-18T18:30:00+01:00",
+      "market": "total_goals",
+      "line": 2.5,
+      "pick": "over",
+      "odds": 1.95,
+      "odds_source": "synthetic-book (DATO SINTÉTICO)",
+      "odds_retrieved_at": "2026-12-18T10:07:00+01:00",
+      "implied_prob": 0.512821,
+      "fair_implied_prob": 0.486842,
+      "devig_method": "multiplicative",
+      "model_prob": 0.55,
+      "model_prob_low": 0.51,
+      "model_prob_high": 0.59,
+      "model_name": "synthetic-fixed-probabilities",
+      "edge": 0.0725,
+      "edge_low": -0.0055,
+      "justification": "Probabilidad fijada a mano para la demostración (sintético).",
+      "risks": [
+        "Dato sintético: no representa ningún partido real"
+      ],
+      "data_origin": "synthetic"
+    },
+    {
+      "selection_id": "S3",
+      "event_id": "SYN-002",
+      "sport": "football",
+      "competition": "Liga Sintética",
+      "match": {
+        "home": "Equipo Sintético C",
+        "away": "Equipo Sintético D"
+      },
+      "kickoff": "2026-12-18T18:30:00+01:00",
+      "market": "total_goals",
+      "line": 2.5,
+      "pick": "under",
+      "odds": 1.85,
+      "odds_source": "synthetic-book (DATO SINTÉTICO)",
+      "odds_retrieved_at": "2026-12-18T10:07:00+01:00",
+      "implied_prob": 0.540541,
+      "fair_implied_prob": 0.513158,
+      "devig_method": "multiplicative",
+      "model_prob": 0.45,
+      "model_prob_low": 0.41,
+      "model_prob_high": 0.49,
+      "model_name": "synthetic-fixed-probabilities",
+      "edge": -0.1675,
+      "edge_low": -0.2415,
+      "justification": "Probabilidad fijada a mano para la demostración (sintético).",
+      "risks": [
+        "Dato sintético: no representa ningún partido real"
+      ],
+      "data_origin": "synthetic"
+    }
+  ],
+  "candidates": [
+    {
+      "combination_id": "C1",
+      "selection_ids": [
+        "S1",
+        "S2"
+      ],
+      "n_matches": 2,
+      "total_odds": 4.095,
+      "total_odds_method": "product_independent_matches",
+      "joint_prob": 0.275,
+      "joint_prob_low": 0.2397,
+      "joint_prob_method": "product_independent",
+      "fail_prob": 0.725,
+      "expected_value": 0.126125,
+      "expected_value_low": -0.018429,
+      "sensitivity": {
+        "ev_if_probs_minus_2pts": 0.041768,
+        "breakeven_prob_shrink": 0.057662
+      },
+      "uncertainty_level": "low",
+      "correlation_notes": [
+        "Partidos distintos: independencia asumida"
+      ],
+      "risk_factors": [
+        "Datos sintéticos de demostración"
+      ],
+      "rationale": "Ejemplo sintético para ilustrar el formato y los filtros del perfil.",
+      "suggested_stake": 2.5,
+      "passes_profile": true,
+      "rejection_reasons": []
+    },
+    {
+      "combination_id": "C2",
+      "selection_ids": [
+        "S1",
+        "S3"
+      ],
+      "n_matches": 2,
+      "total_odds": 3.885,
+      "total_odds_method": "product_independent_matches",
+      "joint_prob": 0.225,
+      "joint_prob_low": 0.1927,
+      "joint_prob_method": "product_independent",
+      "fail_prob": 0.775,
+      "expected_value": -0.125875,
+      "expected_value_low": -0.25136,
+      "sensitivity": {
+        "ev_if_probs_minus_2pts": -0.198136,
+        "breakeven_prob_shrink": 0.0
+      },
+      "uncertainty_level": "low",
+      "correlation_notes": [
+        "Partidos distintos: independencia asumida"
+      ],
+      "risk_factors": [
+        "Datos sintéticos de demostración"
+      ],
+      "rationale": "Ejemplo sintético para ilustrar el formato y los filtros del perfil.",
+      "suggested_stake": null,
+      "passes_profile": false,
+      "rejection_reasons": [
+        "EV -12.6% < mínimo del perfil +3.0%",
+        "EV pesimista -25.1% < -5.0%",
+        "EV con -2 pts -19.8% < -5.0%",
+        "S3: edge pesimista -24.1% < -2.0%"
+      ]
+    }
+  ],
+  "comparison": "C1 cumple el perfil moderado; C2 tiene cuota parecida pero EV negativo y se descarta.",
+  "empty_reason": null,
+  "validation": {
+    "sources": [
+      {
+        "name": "Datos sintéticos generados por tools/build_synthetic_example.py",
+        "retrieved_at": "2026-12-18T10:10:00+01:00"
+      }
+    ],
+    "data_gaps": [
+      "Todo el contenido es sintético"
+    ],
+    "assumptions": [
+      "Independencia entre partidos distintos"
+    ],
+    "limitations": [
+      "Probabilidades fijadas a mano; no proceden de un modelo ajustado"
+    ]
+  },
+  "qa": {
+    "status": "approved_with_warnings",
+    "checks": [
+      {
+        "name": "synthetic_labelled",
+        "passed": true,
+        "detail": "Informe y selecciones marcados synthetic"
+      }
+    ]
+  },
+  "provenance": {
+    "code_version": "fase-1",
+    "model_versions": {
+      "synthetic": "0"
+    },
+    "random_seed": null
+  },
+  "disclaimer": "DATOS SINTÉTICOS – DEMOSTRACIÓN. No es un análisis real ni una recomendación."
+}

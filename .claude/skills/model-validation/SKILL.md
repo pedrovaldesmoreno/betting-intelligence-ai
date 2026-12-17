@@ -1,0 +1,47 @@
+---
+name: model-validation
+description: Protocolo de backtesting y validación de modelos y estrategias de apuestas - validación temporal walk-forward sin fugas de información, calibración, Brier score, log loss, RPS, ROI histórico con intervalos, comparación con referencias de mercado y detección de sobreajuste. Úsala al ejecutar o interpretar un backtest, al comparar modelos o antes de afirmar que un modelo o estrategia funciona.
+---
+
+# Validación de modelos y backtesting
+
+El backtest lo ejecuta `betintel.backtest` (Fase 4). Esta Skill fija el protocolo y
+cómo leer los resultados.
+
+## Protocolo obligatorio
+
+1. **Datos:** CSV de football-data.co.uk (resultados + cuotas bet365 y Pinnacle de
+   apertura y cierre). Registrar temporadas, ligas y número de partidos.
+2. **Walk-forward:** para cada jornada *t*, ajustar solo con partidos de fecha < *t*;
+   predecir *t*; avanzar. Los hiperparámetros (ξ de Dixon-Coles, K de Elo) se eligen en
+   un periodo de validación anterior al de prueba, nunca en el de prueba.
+3. **Cuotas para el ROI:** las de **apertura** (o las disponibles a la hora simulada de
+   decisión). Las de cierre solo como referencia de calidad (CLV), no para simular
+   apuestas.
+4. **Referencias** (el modelo debe compararse con todas):
+   - Implícita sin margen de Pinnacle al cierre (la más exigente).
+   - Implícita sin margen de bet365.
+   - Frecuencias base (p. ej. % histórico de victorias locales).
+5. **Métricas:** ver [references/metrics.md](references/metrics.md).
+6. **Etiquetado de resultados:** `simulated` (backtest), `historical_reference`
+   (referencias de mercado) y `recorded_real` (apuestas reales que Pedro registre).
+   No se mezclan en tablas ni gráficos sin etiqueta.
+
+## Lectura honesta
+
+- Peor log loss que el mercado de cierre ⇒ el "valor" detectado es probablemente
+  error del modelo. Decirlo explícitamente.
+- ROI con < 1 000 apuestas simuladas: dar siempre el intervalo bootstrap; si incluye
+  0, "no hay evidencia de rentabilidad".
+- Cada variante probada (umbrales, perfiles, ligas) es una prueba múltiple: informar
+  cuántas se probaron.
+- Rendimiento histórico ≠ rentabilidad futura.
+
+Checklist de fugas y sobreajuste: [references/leakage-checklist.md](references/leakage-checklist.md).
+
+## Comprobaciones de calidad
+
+- [ ] Test automático de fuga temporal en verde.
+- [ ] Tabla modelo vs. referencias con las mismas filas (mismos partidos).
+- [ ] Intervalos en ROI y métricas.
+- [ ] Revisión del subagente `quant-reviewer` adjunta.

@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "WebFetch(domain:bet365.com)",
+      "WebFetch(domain:www.bet365.com)",
+      "WebFetch(domain:bet365.es)",
+      "WebFetch(domain:www.bet365.es)"
+    ],
+    "ask": [
+      "Bash(pip install *)",
+      "Bash(python -m pip install *)",
+      "Bash(npm install *)",
+      "Bash(git push *)"
+    ]
+  }
+}

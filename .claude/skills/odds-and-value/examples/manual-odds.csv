@@ -1,0 +1,8 @@
+event_id,market,line,pick,odds,bookmaker,retrieved_at,bet_builder_group,bet_builder_odds,data_origin
+SYN-001,match_result,,home,2.10,synthetic-book,2026-12-18T10:05:00+01:00,,,synthetic
+SYN-001,match_result,,draw,3.40,synthetic-book,2026-12-18T10:05:00+01:00,,,synthetic
+SYN-001,match_result,,away,3.60,synthetic-book,2026-12-18T10:05:00+01:00,,,synthetic
+SYN-001,total_goals,2.5,over,1.95,synthetic-book,2026-12-18T10:05:00+01:00,,,synthetic
+SYN-001,total_goals,2.5,under,1.85,synthetic-book,2026-12-18T10:05:00+01:00,,,synthetic
+SYN-002,total_goals,2.5,over,1.95,synthetic-book,2026-12-18T10:07:00+01:00,,,synthetic
+SYN-002,total_goals,2.5,under,1.85,synthetic-book,2026-12-18T10:07:00+01:00,,,synthetic
