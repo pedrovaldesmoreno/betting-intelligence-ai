@@ -5,8 +5,16 @@ description: Protocolo de backtesting y validación de modelos y estrategias de 
 
 # Validación de modelos y backtesting
 
-El backtest lo ejecuta `betintel.backtest` (Fase 4). Esta Skill fija el protocolo y
-cómo leer los resultados.
+El backtest lo ejecuta `betintel.backtest`. Esta Skill fija el protocolo y cómo leer
+los resultados.
+
+```bash
+python -m betintel backtest --csv data/raw/SP1_2122.csv … data/raw/SP1_2526.csv \
+       --min-train 760 --xi 0.0019 --out reports/backtest_SP1.json
+```
+
+Genera JSON y Markdown con métricas del modelo y de las referencias sobre los mismos
+partidos, tabla de calibración, apuestas simuladas por umbral de EV y veredicto.
 
 ## Protocolo obligatorio
 

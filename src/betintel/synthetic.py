@@ -99,3 +99,36 @@ def write_inputs(params: dict[str, object], out_dir: Path, kickoff_day: date, n_
             w.writeheader()
             w.writerows(rows)
     return fx_path, odds_path
+
+
+def add_market_odds(hist: pd.DataFrame, params: dict[str, object], seed: int = 3) -> pd.DataFrame:
+    """Añade columnas de cuotas SINTÉTICAS con el formato de football-data.co.uk.
+
+    Apertura de bet365: ruido 6 % y margen 5 %. Cierre de bet365: ruido 2 % y margen 4 %.
+    Cierre de Pinnacle: ruido 1,5 % y margen 2,5 %. El cierre es más preciso que la apertura,
+    como en mercados reales; sirve para comprobar que el backtest lo detecta.
+    """
+    rng = np.random.default_rng(seed)
+    teams: list[str] = params["teams"]  # type: ignore[assignment]
+    pos = {t: k for k, t in enumerate(teams)}
+    att, dfn = params["attack"], params["defence"]
+    specs = {"B365": (0.06, 0.05), "B365C": (0.02, 0.04), "PSC": (0.015, 0.025)}
+    cols: dict[str, list[float]] = {}
+    for _, r in hist.iterrows():
+        h, a = pos[r["home"]], pos[r["away"]]
+        lam = float(np.exp(params["home"] + att[h] + dfn[a]))  # type: ignore[index,operator]
+        mu = float(np.exp(att[a] + dfn[h]))  # type: ignore[index]
+        m = score_matrix(lam, mu, params["rho"])  # type: ignore[arg-type]
+        p1x2 = np.array([np.tril(m, -1).sum(), np.trace(m), np.triu(m, 1).sum()])
+        over = effective_prob(m, Leg("total_goals", "over", 2.5), 2.0)
+        pou = np.array([over, 1 - over])
+        for prefix, (noise, margin) in specs.items():
+            for probs, names in ((p1x2, ("H", "D", "A")), (pou, (">2.5", "<2.5"))):
+                if prefix == "PSC" and len(names) == 2:
+                    continue
+                noisy = probs * rng.lognormal(0, noise, len(probs))
+                book = noisy / noisy.sum() * (1 + margin)
+                for n, q in zip(names, book):
+                    key = ("PS" + "C" + n if prefix == "PSC" else prefix + n)
+                    cols.setdefault(key, []).append(round(1 / q, 2))
+    return hist.assign(**cols)

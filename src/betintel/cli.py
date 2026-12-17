@@ -5,6 +5,7 @@ Comandos:
   fit       Ajusta Dixon-Coles con CSV históricos
   analyze   Ejecuta un análisis de combinadas → informe JSON (+ Markdown)
   validate  Audita un informe JSON (esquema + comprobaciones automáticas)
+  backtest  Validación walk-forward frente a las cuotas del mercado
   devig     Implícitas sin margen de un mercado
   demo      Demostración completa con DATOS SINTÉTICOS
 """
@@ -91,6 +92,53 @@ def cmd_validate(a: argparse.Namespace) -> int:
     return 0 if result["status"] != "rejected" else 2
 
 
+def _backtest_md(results: list[dict[str, object]]) -> str:
+    lines = ["# Backtesting walk-forward", "", "> Resultados históricos SIMULADOS. No implican rentabilidad futura.", ""]
+    for r in results:
+        cfg, m = r["config"], r["metrics_1x2"]  # type: ignore[index]
+        lines += [f"## xi = {cfg['xi']}", "",  # type: ignore[index]
+                  f"Periodo {r['period']['first']} → {r['period']['last']} · partidos comparados {r['n_compared']} · "  # type: ignore[index]
+                  f"reajustes {r['n_fits']} · sin fugas: {r['no_leakage']}", "",
+                  "| Fuente | Etiqueta | Log loss | Brier | RPS |", "|---|---|---|---|---|"]
+        for name, v in m.items():  # type: ignore[union-attr]
+            lines.append(f"| {name} | {v['label']} | {v['log_loss']:.4f} | {v['brier']:.4f} | {v['rps']:.4f} |")
+        lines += ["", f"Calibración (P local): ECE {r['calibration_home']['ece']:.3f}", "",  # type: ignore[index]
+                  "| Mercado | Umbral EV | Apuestas | ROI | IC 95 % | CLV |", "|---|---|---|---|---|---|"]
+        sims = [("1X2", s) for s in r["simulations_1x2"]] + [("O/U 2,5", s) for s in r["over_under_25"].get("simulations", [])]  # type: ignore[union-attr,operator]
+        for mk, s in sims:
+            roi = "—" if s["roi"] is None else f"{s['roi']:+.1%}"
+            ci = "—" if not s.get("roi_ci95") else f"[{s['roi_ci95'][0]:+.1%}, {s['roi_ci95'][1]:+.1%}]"
+            clv = "—" if s.get("clv") is None else f"{s['clv']:+.1%}"
+            lines.append(f"| {mk} | {s['ev_threshold']:.0%} | {s['n_bets']} | {roi} | {ci} | {clv} |")
+        lines += ["", f"**Veredicto:** {r['verdict']}", ""]
+    return "\n".join(lines)
+
+
+def cmd_backtest(a: argparse.Namespace) -> int:
+    from betintel import backtest
+    from betintel.data import football_data
+
+    df = football_data.load_many(a.csv)
+    results = []
+    for xi in a.xi:
+        cfg = backtest.BacktestConfig(xi=xi, refit_days=a.refit_days, min_train_matches=a.min_train,
+                                      ev_thresholds=tuple(a.thresholds))
+        res = backtest.run(df, cfg)
+        res["sources"] = {Path(p).name: football_data.sha256(p) for p in a.csv}
+        results.append(res)
+        m = res["metrics_1x2"]
+        print(f"xi={xi}: log loss modelo {m['model_1x2']['log_loss']:.4f} | mejor referencia "
+              f"{res['best_reference']} {m[res['best_reference']]['log_loss']:.4f} | sin fugas: {res['no_leakage']}")
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(results, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    out.with_suffix(".md").write_text(_backtest_md(results), encoding="utf-8")
+    print(f"Informe: {out} y {out.with_suffix('.md')}")
+    if len(a.xi) > 1:
+        print(f"Aviso: se han probado {len(a.xi)} valores de xi; elegir uno con este mismo periodo es sobreajuste.")
+    return 0
+
+
 def cmd_devig(a: argparse.Namespace) -> int:
     print(json.dumps({"overround": odds.overround(a.odds),
                       "fair_probs": odds.DEVIG_METHODS[a.method](a.odds), "method": a.method}, indent=2))
@@ -163,6 +211,15 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("report")
     v.add_argument("--now")
     v.set_defaults(func=cmd_validate)
+
+    bt = sub.add_parser("backtest", help="Validación walk-forward")
+    bt.add_argument("--csv", nargs="+", required=True)
+    bt.add_argument("--xi", type=float, nargs="+", default=[0.0019])
+    bt.add_argument("--refit-days", type=int, default=7)
+    bt.add_argument("--min-train", type=int, default=380, help="Partidos iniciales solo de entrenamiento")
+    bt.add_argument("--thresholds", type=float, nargs="+", default=[0.0, 0.03, 0.05, 0.10])
+    bt.add_argument("--out", required=True)
+    bt.set_defaults(func=cmd_backtest)
 
     dv = sub.add_parser("devig", help="Quitar el margen a un mercado")
     dv.add_argument("--odds", type=float, nargs="+", required=True)
